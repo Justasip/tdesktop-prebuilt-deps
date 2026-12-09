@@ -1,0 +1,164 @@
+# Phase 0 (feasibility): build one group of upstream prepare.py stages on a
+# free standard Windows runner and record time, disk, memory and package size.
+name: Phase 0 group
+
+on:
+  workflow_call:
+    inputs:
+      group:            { type: string,  required: true }
+      stages:           { type: string,  required: true }   # 'qt' expands to qt_<QT>
+      tdesktop_repo:    { type: string,  required: true }
+      tdesktop_sha:     { type: string,  required: true }
+      qt_version:       { type: string,  required: true }
+      sdk:              { type: string,  required: true }
+      mode:             { type: string,  default: skip-release }
+      restore_thirdparty: { type: boolean, default: true }
+      restore_libs:     { type: string,  default: '' }       # artifact name or ''
+      save_thirdparty:  { type: boolean, default: false }
+      save_libs:        { type: boolean, default: false }
+      include_local:    { type: boolean, default: false }    # group installs into Libraries/win64/local
+      upload_pruned:    { type: boolean, default: false }
+      build_timeout:    { type: number,  default: 320 }      # minutes; leaves room for measuring/packing
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ inputs.group }}
+    runs-on: windows-2025
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      METRICS: ${{ github.workspace }}\metrics-${{ inputs.group }}
+      QT_VERSION: ${{ inputs.qt_version }}
+    steps:
+      - name: Checkout tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: tooling
+
+      - name: Prepare runner (cleanup, C:\TBuild, tdesktop checkout)
+        run: tooling\ci\phase0\Prepare-Runner.ps1 -TDesktopRepo '${{ inputs.tdesktop_repo }}' -TDesktopSha '${{ inputs.tdesktop_sha }}' -MetricsDir $env:METRICS
+
+      # Same CMake tweak upstream applies: no /Zi in Debug flags (embedded debug info, no PDB server).
+      - name: Patch CMake MSVC module
+        shell: bash
+        run: |
+          printf '%s\n' 'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/cmake-root.txt" "${CMAKE_ROOT}")' > "$RUNNER_TEMP/cmake-root.cmake"
+          cmake -P "$RUNNER_TEMP/cmake-root.cmake"
+          module="$(cygpath -u "$(cat "$RUNNER_TEMP/cmake-root.txt")")/Modules/Platform/Windows-MSVC.cmake"
+          test -f "$module"
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$module"
+          echo "patched $module"
+
+      - name: Native Tools Command Prompt (x64, MSVC 14.44)
+        uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: ${{ inputs.sdk }}
+          toolset: '14.44'
+
+      - name: Download ThirdParty
+        if: inputs.restore_thirdparty
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: thirdparty
+          path: ${{ runner.temp }}\in-thirdparty
+
+      - name: Download Libraries (${{ inputs.restore_libs }})
+        if: inputs.restore_libs != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.restore_libs }}
+          path: ${{ runner.temp }}\in-libs
+
+      - name: Unpack inputs
+        if: inputs.restore_thirdparty || inputs.restore_libs != ''
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:METRICS | Out-Null
+          foreach ($d in "$env:RUNNER_TEMP\in-thirdparty", "$env:RUNNER_TEMP\in-libs") {
+            if (Test-Path $d) {
+              foreach ($f in Get-ChildItem $d -File) {
+                tooling\ci\phase0\Archive.ps1 -Action unpack -Archive $f.FullName -MetricsDir $env:METRICS -Label "restore-$($f.Name)"
+                Remove-Item $f.FullName
+              }
+            }
+          }
+          "C: free after restore: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB)
+
+      - name: Build stages (${{ inputs.stages }})
+        timeout-minutes: ${{ inputs.build_timeout }}
+        run: tooling\ci\phase0\Invoke-Stages.ps1 -Stages '${{ inputs.stages }}' -Mode '${{ inputs.mode }}' -MetricsDir $env:METRICS
+
+      - name: Pack ThirdParty for later jobs
+        id: pack-tp
+        if: inputs.save_thirdparty
+        run: |
+          # The pacman package cache is not part of any key and is not needed later.
+          Remove-Item C:\TBuild\ThirdParty\msys64\var\cache\pacman\pkg\* -Force -ErrorAction SilentlyContinue
+          tooling\ci\phase0\Archive.ps1 -Action pack -Archive "$env:RUNNER_TEMP\thirdparty" -Paths ThirdParty -MetricsDir $env:METRICS -Label thirdparty
+
+      - name: Upload ThirdParty
+        if: inputs.save_thirdparty
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: thirdparty
+          path: ${{ steps.pack-tp.outputs.file }}
+          compression-level: 0
+          retention-days: 3
+
+      - name: Pack Libraries (unpruned, cumulative) for later jobs
+        id: pack-libs
+        if: inputs.save_libs
+        run: tooling\ci\phase0\Archive.ps1 -Action pack -Archive "$env:RUNNER_TEMP\libs-${{ inputs.group }}" -Paths Libraries -MetricsDir $env:METRICS -Label "libs-${{ inputs.group }}"
+
+      - name: Upload Libraries
+        if: inputs.save_libs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: libs-${{ inputs.group }}
+          path: ${{ steps.pack-libs.outputs.file }}
+          compression-level: 0
+          retention-days: 3
+
+      - name: Measure, prune (upstream rule) and pack the consumer package
+        if: always()
+        run: |
+          $p = @{ MetricsDir = $env:METRICS; Group = '${{ inputs.group }}' }
+          if ('${{ inputs.group }}' -ne 'thirdparty') {
+            $p.Prune = $true
+            $p.PackPrunedTo = "$env:RUNNER_TEMP\pruned-${{ inputs.group }}"
+          }
+          if ('${{ inputs.include_local }}' -eq 'true') { $p.IncludeLocal = $true }
+          tooling\ci\phase0\Measure-Job.ps1 @p
+          $f = Get-ChildItem "$env:RUNNER_TEMP\pruned-${{ inputs.group }}.tar.*" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($f) { "PRUNED_FILE=$($f.FullName)" >> $env:GITHUB_ENV }
+
+      - name: Upload consumer package (size test)
+        if: always() && inputs.upload_pruned && env.PRUNED_FILE != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pruned-${{ inputs.group }}
+          path: ${{ env.PRUNED_FILE }}
+          compression-level: 0
+          retention-days: 3
+
+      - name: Compress logs
+        if: always()
+        run: |
+          if (Test-Path "$env:METRICS\logs") {
+            Compress-Archive -Path "$env:METRICS\logs\*" -DestinationPath "$env:METRICS\logs.zip" -CompressionLevel Optimal
+            Remove-Item -Recurse -Force "$env:METRICS\logs"
+          }
+
+      - name: Upload metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: metrics-${{ inputs.group }}
+          path: ${{ env.METRICS }}
+          retention-days: 30

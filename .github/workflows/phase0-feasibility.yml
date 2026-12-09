@@ -1,0 +1,317 @@
+# Phase 0 feasibility spike (see docs/PLAN.md §6 and docs/PHASE0.md).
+#
+# Builds upstream tdesktop's Windows x64 dependencies with upstream's own
+# prepare.py, split into the job groups planned for production, on free
+# standard GitHub-hosted runners. Records per-stage wall time, peak disk,
+# peak memory and package sizes; the summary job writes a report.
+#
+# Nothing is published: packages travel as short-lived workflow artifacts.
+name: Phase 0 feasibility
+
+on:
+  push:
+    paths:
+      - '.github/workflows/phase0-*.yml'
+      - 'ci/phase0/**'
+  workflow_dispatch:
+    inputs:
+      tdesktop_repo:
+        description: tdesktop repository URL
+        default: https://github.com/telegramdesktop/tdesktop.git
+      tdesktop_ref:
+        description: Branch, tag or commit to measure ('HEAD' = the repository's default branch; upstream's is 'dev', 'master' is stale)
+        default: HEAD
+      mode:
+        description: "'skip-release' (Debug only) or 'full' (Debug+Release)"
+        default: skip-release
+      asset_limit_test:
+        description: Upload ~1.95 and ~2.05 GiB assets to a draft release to verify the per-file limit
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      repo: ${{ steps.r.outputs.repo }}
+      sha: ${{ steps.r.outputs.sha }}
+      qt: ${{ steps.r.outputs.qt }}
+      sdk: ${{ steps.r.outputs.sdk }}
+      mode: ${{ steps.r.outputs.mode }}
+    steps:
+      - id: r
+        env:
+          REPO: ${{ inputs.tdesktop_repo || 'https://github.com/telegramdesktop/tdesktop.git' }}
+          REF: ${{ inputs.tdesktop_ref || 'HEAD' }}
+          MODE: ${{ inputs.mode || 'skip-release' }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then sha="$REF"
+          elif [ "$REF" = HEAD ]; then
+            git ls-remote --symref "$REPO" HEAD | head -1
+            sha="$(git ls-remote "$REPO" HEAD | cut -f1)"
+          else
+            sha="$(git ls-remote "$REPO" "refs/heads/$REF" "refs/tags/$REF" | head -1 | cut -f1)"
+          fi
+          test -n "$sha"
+          slug="${REPO#https://github.com/}"; slug="${slug%.git}"
+          raw="https://raw.githubusercontent.com/$slug/$sha"
+          qt="$(curl -fsSL "$raw/Telegram/build/qt_version.py" | sed -nE "s/.*os.environ\['QT'\] = '([^']+)'.*/\1/p" | head -1)"
+          sdk="$(curl -fsSL "$raw/docs/building-win.md" | grep 'SDK version' | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/' | head -1)"
+          test -n "$qt" && test -n "$sdk"
+          case "$MODE" in skip-release) ;; full) MODE='' ;; *) echo "bad mode $MODE"; exit 1 ;; esac
+          { echo "repo=$REPO"; echo "sha=$sha"; echo "qt=$qt"; echo "sdk=$sdk"; echo "mode=$MODE"; } | tee -a "$GITHUB_OUTPUT"
+
+  thirdparty:
+    needs: setup
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: thirdparty
+      stages: msys64 python NuGet jom gyp rust
+      restore_thirdparty: false
+      save_thirdparty: true
+      build_timeout: 120
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  base:
+    needs: [setup, thirdparty]
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: base
+      stages: patches lzma zlib mozjpeg openssl3 opus rnnoise regex gas-preprocessor nv-codec-headers libwebp liblcms2 qt6_windows7 tg_angle
+      save_libs: true
+      include_local: true
+      upload_pruned: true
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  qt:
+    needs: [setup, base]
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: qt
+      stages: qt
+      restore_libs: libs-base
+      upload_pruned: true
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  media:
+    needs: [setup, base]
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: media
+      stages: dav1d openh264 libvpx libavif libjxl ffmpeg libheif
+      restore_libs: libs-base
+      save_libs: true
+      include_local: true
+      upload_pruned: true
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  misc:
+    needs: [setup, base]
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: misc
+      stages: openal-soft breakpad tde2e
+      restore_libs: libs-base
+      upload_pruned: true
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  rust:
+    needs: [setup, base]
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: rust
+      stages: tlottie wallet-engine tinyasr tinylid tmath tmarkdown tdesktop_rust
+      restore_libs: libs-base
+      upload_pruned: true
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  owt:
+    needs: [setup, media]
+    uses: ./.github/workflows/phase0-group.yml
+    with:
+      group: owt
+      stages: tg_owt
+      restore_libs: libs-media
+      upload_pruned: true
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      qt_version: ${{ needs.setup.outputs.qt }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+      mode: ${{ needs.setup.outputs.mode }}
+
+  reuse:
+    # Consumer-side check: restore ThirdParty plus every group's pruned package
+    # on a clean runner and run upstream's unmodified prepare. Every stage
+    # should report SKIPPING (no recompilation).
+    needs: [setup, thirdparty, base, qt, media, misc, rust, owt]
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      METRICS: ${{ github.workspace }}\metrics-reuse
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: tooling
+      - name: Prepare runner
+        run: tooling\ci\phase0\Prepare-Runner.ps1 -TDesktopRepo '${{ needs.setup.outputs.repo }}' -TDesktopSha '${{ needs.setup.outputs.sha }}' -MetricsDir $env:METRICS
+      - name: Patch CMake MSVC module
+        shell: bash
+        run: |
+          printf '%s\n' 'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/cmake-root.txt" "${CMAKE_ROOT}")' > "$RUNNER_TEMP/cmake-root.cmake"
+          cmake -P "$RUNNER_TEMP/cmake-root.cmake"
+          module="$(cygpath -u "$(cat "$RUNNER_TEMP/cmake-root.txt")")/Modules/Platform/Windows-MSVC.cmake"
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$module"
+      - uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: ${{ needs.setup.outputs.sdk }}
+          toolset: '14.44'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: thirdparty
+          path: ${{ runner.temp }}\in
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: pruned-*
+          merge-multiple: true
+          path: ${{ runner.temp }}\in
+      - name: Unpack packages
+        run: |
+          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\in" -File | Sort-Object Name) {
+            tooling\ci\phase0\Archive.ps1 -Action unpack -Archive $f.FullName -MetricsDir $env:METRICS -Label "restore-$($f.Name)"
+          }
+      - name: Run unmodified prepare (expect SKIPPING everywhere)
+        timeout-minutes: 45
+        run: tooling\ci\phase0\Test-Reuse.ps1 -Run -MetricsDir $env:METRICS -Mode '${{ needs.setup.outputs.mode }}'
+      - name: Parse result
+        if: always()
+        run: tooling\ci\phase0\Test-Reuse.ps1 -Parse -MetricsDir $env:METRICS -Mode '${{ needs.setup.outputs.mode }}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: metrics-reuse
+          path: ${{ env.METRICS }}
+          retention-days: 30
+
+  asset-limit:
+    # Verifies the documented < 2 GiB per-asset limit (PLAN.md B10). Uses a
+    # draft release that is deleted again; drafts create no tag.
+    if: github.event_name == 'push' || inputs.asset_limit_test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          tag="phase0-asset-test-${GITHUB_RUN_ID}"
+          # Remove drafts left behind by cancelled runs.
+          for old in $(gh api "repos/$REPO/releases?per_page=100" --jq '.[] | select(.draft and (.tag_name | startswith("phase0-asset-test-"))) | .id'); do
+            gh api -X DELETE "repos/$REPO/releases/$old" && echo "deleted stale draft $old"
+          done
+          id="$(gh api -X POST "repos/$REPO/releases" -f tag_name="$tag" -f name="$tag (temporary)" -F draft=true --jq .id)"
+          echo "draft release $id"
+          results='[]'
+          for size in 2093796556 2201170739; do   # 1.95 GiB, 2.05 GiB
+            head -c "$size" /dev/urandom > "asset-$size.bin"
+            start=$(date +%s)
+            code="$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              --data-binary @"asset-$size.bin" \
+              "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=asset-$size.bin")"
+            secs=$(( $(date +%s) - start ))
+            msg="$(jq -r '.message // .state // empty' resp.json 2>/dev/null | head -c 200)"
+            echo "size=$size http=$code seconds=$secs $msg"
+            results="$(jq -c --argjson s "$size" --arg c "$code" --argjson t "$secs" --arg m "$msg" \
+              '. + [{bytes:$s, gib:($s/1073741824), http:$c, seconds:$t, message:$m}]' <<<"$results")"
+            rm -f "asset-$size.bin"
+          done
+          gh api -X DELETE "repos/$REPO/releases/$id" && echo "deleted draft release"
+          gh api -X DELETE "repos/$REPO/git/refs/tags/$tag" 2>/dev/null || true
+          mkdir -p out && echo "$results" | jq . | tee out/asset-limit.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: asset-limit
+          path: out
+          retention-days: 30
+
+  summary:
+    needs: [setup, thirdparty, base, qt, media, misc, rust, owt, reuse, asset-limit]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: metrics-*
+          path: metrics
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true
+        with:
+          name: asset-limit
+          path: asset-limit
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json || echo '{}' > jobs.json
+          mkdir -p report
+          python3 -I ci/phase0/summarize.py metrics report/phase0-report.md report/phase0-report.json jobs.json
+          if [ -f metrics/metrics-reuse/reuse.json ]; then
+            { echo; echo '## Reuse check (unmodified prepare on restored packages)'; echo; echo '```json';
+              jq 'del(.stages)' metrics/metrics-reuse/reuse.json; echo '```'; } >> report/phase0-report.md
+          fi
+          if [ -f asset-limit/asset-limit.json ]; then
+            { echo; echo '## Release asset size test'; echo; echo '```json'; cat asset-limit/asset-limit.json; echo '```'; } >> report/phase0-report.md
+          fi
+          cp jobs.json report/
+          cat report/phase0-report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: phase0-report
+          path: report
+          retention-days: 90
