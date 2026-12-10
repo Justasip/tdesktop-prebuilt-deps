@@ -6,17 +6,37 @@ runners and distributed through GitHub Releases. The goal is that downstream
 developers and forks stop recompiling the same dependencies, especially after
 upstream bumps its patched Qt.
 
-**Status:** Phase 0 feasibility testing is complete (go for Debug and
-Debug + Release on free runners; see [docs/PHASE0.md](docs/PHASE0.md)). Phase 1 is complete: a full dependency build runs in about 2 h 10 min and is stored as draft releases, and unchanged stages are never rebuilt; see [docs/PHASE1.md](docs/PHASE1.md). The packages are upstream-compatible
-(upstream's patched static Qt and `/MT` runtime, reusable by the unmodified
-`prepare.py`). See [docs/PLAN.md](docs/PLAN.md) for the feasibility
-study, architecture, blockers and phased implementation plan. Nothing is
-published yet.
+**Status:** nothing is published yet.
 
-Planned usage (not yet available):
+- Phase 0 (feasibility) and Phase 1 (planner, builder, store) are complete:
+  a full dependency build takes about 2 h 10 min on free runners, and stages
+  whose inputs did not change are never rebuilt. See
+  [docs/PHASE0.md](docs/PHASE0.md) and [docs/PHASE1.md](docs/PHASE1.md).
+- Phase 2 is in progress. The installer and the validation workflow work: on
+  a fresh runner, upstream's `prepare.py` skips every installed stage and
+  tdesktop builds against them. Publishing waits for licence compliance
+  (source bundles, notices). See [docs/PHASE2.md](docs/PHASE2.md).
+
+The packages are upstream-compatible (upstream's patched static Qt and `/MT`
+runtime, reusable by the unmodified `prepare.py`). See
+[docs/PLAN.md](docs/PLAN.md) for the feasibility study, architecture, blockers
+and phased implementation plan.
+
+## Usage (once a profile is published)
+
+Requirements: Windows x64, Visual Studio 2026 or Build Tools with the MSVC
+14.44 toolset and the Windows SDK named in the profile, Python and Git on
+`PATH`, and tdesktop cloned at the profile's commit into `C:\TBuild\tdesktop`
+(the build root is fixed: upstream's cache keys contain absolute paths).
 
 ```powershell
-# In an x64 Native Tools prompt (MSVC 14.44), with tdesktop cloned to C:\TBuild\tdesktop
-.\Install-TDesktopDeps.ps1 -BuildRoot C:\TBuild
+# Download Install-TDesktopDeps.ps1 from the profile release, then:
+.\Install-TDesktopDeps.ps1 -Profile win64/upstream/full/<tdesktop-sha12> -WhatIf   # checks only
+.\Install-TDesktopDeps.ps1 -Profile win64/upstream/full/<tdesktop-sha12>
 C:\TBuild\tdesktop\Telegram\build\prepare\win.bat   # every library stage reports SKIPPING
 ```
+
+The installer checks everything before changing anything, verifies every
+download against the profile manifest, and runs nothing it downloads. See the
+comment block at the top of `installer/Install-TDesktopDeps.ps1` for all
+options.

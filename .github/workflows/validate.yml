@@ -1,0 +1,170 @@
+# Validates a profile (docs/PLAN.md §3.7): on a fresh runner, install its
+# packages with the installer exactly as a user would, run upstream's
+# win.bat and require SKIPPING for every packaged stage, then build tdesktop
+# (Debug) against them and smoke-test the binary.
+name: Validate
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Profile release tag, e.g. win64/upstream/full/0daf093773c0
+        required: true
+      build:
+        description: Build tdesktop after the SKIPPING check
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      profile: { type: string, required: true }
+      build:   { type: boolean, default: true }
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # draft releases are visible only with push access
+    outputs:
+      repo: ${{ steps.m.outputs.repo }}
+      sha: ${{ steps.m.outputs.sha }}
+      sdk: ${{ steps.m.outputs.sdk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Profile manifest and packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -euo pipefail
+          python3 -I tools/store.py index --out store.json
+          python3 -I tools/store.py fetch-profile --store store.json --tag "$PROFILE" --out pkgs
+          du -sh pkgs
+      - id: m
+        run: |
+          set -euo pipefail
+          read -r repo sha < <(python3 -I -c 'import json; t=json.load(open("pkgs/manifest.json"))["tdesktop"]; print(t["repo"], t["commit"])')
+          slug="${repo#https://github.com/}"; slug="${slug%.git}"
+          sdk="$(curl -fsSL "https://raw.githubusercontent.com/$slug/$sha/docs/building-win.md" | grep 'SDK version' | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/' | head -1)"
+          test -n "$sdk"
+          { echo "repo=$repo"; echo "sha=$sha"; echo "sdk=$sdk"; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: validate-pkgs
+          path: pkgs
+          compression-level: 0
+          retention-days: 1
+
+  validate:
+    needs: fetch
+    runs-on: windows-2025
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BUILD: ${{ inputs.build }}
+      LOGS: ${{ github.workspace }}\validate-logs
+      PKGS: ${{ github.workspace }}\pkgs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: tooling
+
+      - name: Installer parses in PowerShell 7 and Windows PowerShell 5.1
+        run: |
+          $f = 'tooling\installer\Install-TDesktopDeps.ps1'
+          $e = $null; [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$null, [ref]$e)
+          if ($e) { $e | ForEach-Object { Write-Host $_ }; throw 'parse errors (pwsh)' }
+          powershell.exe -NoProfile -Command "`$e=`$null; [void][Management.Automation.Language.Parser]::ParseFile((Resolve-Path '$f').Path, [ref]`$null, [ref]`$e); if (`$e) { `$e | % { Write-Host `$_ }; exit 1 }"
+          if ($LASTEXITCODE) { throw 'parse errors (Windows PowerShell 5.1)' }
+
+      - name: Prepare runner (cleanup, C:\TBuild, tdesktop checkout)
+        run: tooling\ci\build\Prepare-Runner.ps1 -TDesktopRepo '${{ needs.fetch.outputs.repo }}' -TDesktopSha '${{ needs.fetch.outputs.sha }}' -MetricsDir $env:LOGS
+
+      - name: tdesktop submodules
+        if: env.BUILD == 'true'
+        run: |
+          git -C C:\TBuild\tdesktop submodule update --init --recursive --depth 1 --jobs 8
+          if ($LASTEXITCODE) {
+            git -C C:\TBuild\tdesktop submodule update --init --recursive --jobs 8
+            if ($LASTEXITCODE) { throw 'submodule checkout failed' }
+          }
+
+      # Same CMake tweak upstream applies: no /Zi in Debug flags.
+      - name: Patch CMake MSVC module
+        shell: bash
+        run: |
+          printf '%s\n' 'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/cmake-root.txt" "${CMAKE_ROOT}")' > "$RUNNER_TEMP/cmake-root.cmake"
+          cmake -P "$RUNNER_TEMP/cmake-root.cmake"
+          module="$(cygpath -u "$(cat "$RUNNER_TEMP/cmake-root.txt")")/Modules/Platform/Windows-MSVC.cmake"
+          test -f "$module"
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$module"
+
+      - name: Native Tools Command Prompt (x64, MSVC 14.44)
+        uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: ${{ needs.fetch.outputs.sdk }}
+          toolset: '14.44'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: validate-pkgs
+          path: ${{ env.PKGS }}
+
+      - name: Install (Windows PowerShell 5.1, as a user would)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          & tooling\installer\Install-TDesktopDeps.ps1 -ManifestPath "$env:PKGS\manifest.json" -Offline $env:PKGS
+          "install_seconds=$([math]::Round($sw.Elapsed.TotalSeconds))" | Tee-Object -FilePath "$env:LOGS\install.txt"
+
+      - name: Install again (must change nothing)
+        run: |
+          $out = & tooling\installer\Install-TDesktopDeps.ps1 -ManifestPath "$env:PKGS\manifest.json" -Offline $env:PKGS 6>&1 | Out-String
+          Write-Host $out
+          if ($out -notmatch 'nothing to do') { throw 'second install was not a no-op' }
+          Copy-Item "$env:PKGS\manifest.json" "$env:LOGS\manifest.json"
+          Remove-Item -LiteralPath $env:PKGS -Recurse -Force
+
+      - name: prepare.py must skip every packaged stage
+        run: tooling\ci\validate\Test-Prepare.ps1 -Manifest $env:LOGS\manifest.json -LogDir $env:LOGS
+
+      - name: Configure tdesktop
+        if: env.BUILD == 'true'
+        shell: cmd
+        run: |
+          cd /d C:\TBuild\tdesktop\Telegram
+          call configure.bat x64 -D TDESKTOP_API_TEST=ON -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_COMPILE_WARNING_AS_ERROR=ON -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF -D DESKTOP_APP_DISABLE_CRASH_REPORTS=OFF
+
+      - name: Build tdesktop (Debug)
+        if: env.BUILD == 'true'
+        shell: cmd
+        run: |
+          cd /d C:\TBuild\tdesktop\Telegram
+          rem Two compiler processes at a time: with one per core (4) the largest
+          rem translation units (gen\scheme.h, emoji resources) exhaust the
+          rem runner's 16 GB (C1060, compiler is out of heap space).
+          cmake --build ..\out --config Debug --parallel -- /p:CL_MPCount=2
+
+      - name: Smoke test
+        if: env.BUILD == 'true'
+        run: tooling\ci\validate\Test-Binary.ps1 -OutDir C:\TBuild\tdesktop\out\Debug -LogDir $env:LOGS
+
+      - name: Disk
+        if: always()
+        run: Get-PSDrive C, D -ErrorAction SilentlyContinue | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}} | Out-String | Tee-Object -FilePath "$env:LOGS\disk.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: validate-logs
+          path: ${{ env.LOGS }}
+          retention-days: 30

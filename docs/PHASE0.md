@@ -1,5 +1,9 @@
 # Phase 0 – feasibility spike
 
+> Run numbers in this document refer to the repository's original instance; its
+> workflow run history was not carried over when the repository was recreated
+> on 2026-12-10. The results are recorded here in full.
+
 Goal: decide blocker **B2** of [PLAN.md](PLAN.md). Can upstream's own
 dependency build for Windows x64 run on **free standard GitHub-hosted
 runners** (4 vCPU, 16 GB RAM, 6 h per job), and how much disk, memory and

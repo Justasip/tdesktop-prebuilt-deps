@@ -17,6 +17,7 @@ Uses GITHUB_TOKEN (or GH_TOKEN), GITHUB_REPOSITORY and GITHUB_API_URL.
 """
 import argparse
 import glob
+import hashlib
 import http.client
 import json
 import os
@@ -64,6 +65,14 @@ def request(method, url, data=None, headers=None, ok=(200, 201, 204), retries=4)
             raise SystemExit('store: %s %s failed: %s' % (method, url, e))
 
 
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 22), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def list_releases():
     out, page = [], 1
     while True:
@@ -75,14 +84,26 @@ def list_releases():
     return out
 
 
+def is_complete(tag, assets):
+    """A store release is complete once its fragment is uploaded: publish
+    uploads the archive parts first and the fragment last, and a fetch checks
+    the parts against the fragment."""
+    if not tag.startswith('pkg/'):
+        return True
+    _, stage, id12 = tag.split('/', 2)
+    return any(x['name'] == '%s-%s.json' % (stage, id12) for x in assets)
+
+
 def cmd_index(a):
     rels = []
     for r in list_releases():
         if not r['tag_name'].startswith(PREFIXES):
             continue
+        assets = [{'name': x['name'], 'id': x['id'], 'size': x['size']} for x in r['assets']
+                  if x.get('state', 'uploaded') == 'uploaded']
         rels.append({'tag': r['tag_name'], 'id': r['id'], 'draft': r['draft'],
                      'prerelease': r['prerelease'], 'name': r['name'],
-                     'assets': [{'name': x['name'], 'id': x['id'], 'size': x['size']} for x in r['assets']]})
+                     'complete': is_complete(r['tag_name'], assets), 'assets': assets})
     with open(a.out, 'w', encoding='utf-8') as f:
         json.dump({'repository': REPO, 'releases': rels}, f, indent=1)
     print('store: %d releases indexed' % len(rels))
@@ -139,6 +160,41 @@ def cmd_fetch(a):
         print('store: fetched %s' % tag, flush=True)
 
 
+def cmd_fetch_profile(a):
+    """Profile manifest plus every package asset it lists, checked against the
+    manifest (validation installs from this directory with -Offline)."""
+    with open(a.store, encoding='utf-8') as f:
+        store = {r['tag']: r for r in json.load(f)['releases']}
+    prof = store.get(a.tag)
+    if not prof:
+        raise SystemExit('store: profile %s is not in the store' % a.tag)
+    os.makedirs(a.out, exist_ok=True)
+    for asset in prof['assets']:
+        if asset['name'] in ('manifest.json', 'manifest.json.sha256'):
+            download_asset(asset['id'], os.path.join(a.out, asset['name']))
+    mpath = os.path.join(a.out, 'manifest.json')
+    with open(mpath + '.sha256', encoding='utf-8') as f:
+        want = f.read().split()[0].lower()
+    if sha256_file(mpath) != want:
+        raise SystemExit('store: manifest.json does not match its .sha256')
+    with open(mpath, encoding='utf-8') as f:
+        manifest = json.load(f)
+    for st in manifest['stages']:
+        rel = store.get(st['tag'])
+        if not rel:
+            raise SystemExit('store: %s is not in the store' % st['tag'])
+        by_name = {x['name']: x for x in rel['assets']}
+        for asset in st['assets']:
+            src = by_name.get(asset['name'])
+            if not src:
+                raise SystemExit('store: %s has no asset %s' % (st['tag'], asset['name']))
+            dest = os.path.join(a.out, asset['name'])
+            download_asset(src['id'], dest)
+            if os.path.getsize(dest) != asset['size'] or sha256_file(dest) != asset['sha256']:
+                raise SystemExit('store: %s does not match the manifest' % asset['name'])
+        print('store: fetched %s' % st['tag'], flush=True)
+
+
 def upload_asset(release_id, path, name=None):
     name = name or os.path.basename(path)
     size = os.path.getsize(path)
@@ -188,6 +244,10 @@ def create_draft(tag, title, notes):
     return rel
 
 
+DRAFT_PKG_NOTE = 'Draft package: published once a profile using it passes validation.'
+PKG_NOTE = 'Install with installer/Install-TDesktopDeps.ps1 from a profile release rather than by hand.'
+
+
 def stage_notes(frag):
     src = frag.get('sources') or {}
     rev = ('%s @ %s' % (src.get('url'), src.get('commit'))) if src.get('commit') else 'see manifest fragment'
@@ -200,13 +260,13 @@ def stage_notes(frag):
         '- MSVC %s, SDK %s' % (frag['toolchain'].get('vc_tools_version'), frag['toolchain'].get('windows_sdk')),
         '- built by run %s' % frag['built'].get('run_id'),
         '',
-        'Unpack into `C:\\TBuild\\Libraries\\win64`. Draft package (Phase 1); not for general use yet.',
+        'Unpack into `C:\\TBuild\\Libraries\\win64`. ' + DRAFT_PKG_NOTE,
     ])
 
 
 def cmd_publish(a):
     with open(a.store, encoding='utf-8') as f:
-        stored = {r['tag'] for r in json.load(f)['releases']}
+        rels = {r['tag']: r for r in json.load(f)['releases']}
     frags = sorted(glob.glob(os.path.join(a.dir, '**', '*.json'), recursive=True))
     created = skipped = 0
     for fp in frags:
@@ -214,10 +274,15 @@ def cmd_publish(a):
             frag = json.load(f)
         if frag.get('schema') != 1 or 'tag' not in frag:
             continue
-        if frag['tag'] in stored:
+        old = rels.get(frag['tag'])
+        if old and old.get('complete', True):
             skipped += 1
             print('store: %s exists, not replaced' % frag['tag'])
             continue
+        if old:
+            # Left behind by an interrupted upload: replace it.
+            request('DELETE', '%s/repos/%s/releases/%d' % (API, REPO, old['id']), ok=(204, 404))
+            print('store: %s was incomplete, replacing it' % frag['tag'])
         rel = create_draft(frag['tag'], '%s %s' % (frag['name'], frag['package_id'][:12]), stage_notes(frag))
         folder = os.path.dirname(fp)
         for asset in frag['assets']:
@@ -228,13 +293,49 @@ def cmd_publish(a):
     print('store: %d drafted, %d already stored' % (created, skipped))
 
 
+def cmd_finalize(a):
+    """Publishes a validated profile: first every store release its manifest
+    lists (still prereleases, so none becomes 'latest'), then the profile
+    release itself, marked latest. Uses the live release list, not an index."""
+    live = {r['tag_name']: r for r in list_releases()}
+    prof = live.get(a.tag)
+    if not prof:
+        raise SystemExit('store: profile %s does not exist' % a.tag)
+    asset = next((x for x in prof['assets'] if x['name'] == 'manifest.json'), None)
+    if not asset:
+        raise SystemExit('store: %s has no manifest.json' % a.tag)
+    os.makedirs(a.work, exist_ok=True)
+    mpath = os.path.join(a.work, 'manifest.json')
+    download_asset(asset['id'], mpath)
+    with open(mpath, encoding='utf-8') as f:
+        manifest = json.load(f)
+    published = 0
+    for st in manifest['stages']:
+        rel = live.get(st['tag'])
+        if not rel:
+            raise SystemExit('store: %s is missing' % st['tag'])
+        if rel['draft']:
+            body = (rel.get('body') or '').replace(DRAFT_PKG_NOTE, PKG_NOTE).replace(
+                'Draft package (Phase 1); not for general use yet.', PKG_NOTE)
+            request('PATCH', '%s/repos/%s/releases/%d' % (API, REPO, rel['id']),
+                    {'draft': False, 'prerelease': True, 'body': body})
+            published += 1
+    with open(a.notes, encoding='utf-8') as f:
+        notes = f.read()
+    if prof['draft'] or a.update_notes:
+        request('PATCH', '%s/repos/%s/releases/%d' % (API, REPO, prof['id']),
+                {'draft': False, 'prerelease': False, 'make_latest': 'true', 'body': notes})
+    print('store: published %d store releases and %s' % (published, a.tag))
+
+
 def cmd_profile(a):
     with open(a.store, encoding='utf-8') as f:
         rels = {r['tag']: r for r in json.load(f)['releases']}
     old = rels.get(a.tag)
     if old:
         if not old['draft']:
-            raise SystemExit('store: %s is already published' % a.tag)
+            print('store: %s is already published, not replaced' % a.tag)
+            sys.exit(3)
         request('DELETE', '%s/repos/%s/releases/%d' % (API, REPO, old['id']), ok=(204, 404))
     with open(a.notes, encoding='utf-8') as f:
         notes = f.read()
@@ -254,11 +355,17 @@ def main():
     f.add_argument('--stages', nargs='+', required=True); f.add_argument('--out', required=True)
     f.add_argument('--fragments-only', action='store_true')
     p = sub.add_parser('publish'); p.add_argument('--store', required=True); p.add_argument('--dir', required=True)
+    fp = sub.add_parser('fetch-profile'); fp.add_argument('--store', required=True)
+    fp.add_argument('--tag', required=True); fp.add_argument('--out', required=True)
+    fz = sub.add_parser('finalize'); fz.add_argument('--tag', required=True)
+    fz.add_argument('--notes', required=True); fz.add_argument('--work', default='finalize')
+    fz.add_argument('--update-notes', action='store_true')
     r = sub.add_parser('profile'); r.add_argument('--store', required=True); r.add_argument('--tag', required=True)
     r.add_argument('--title', required=True); r.add_argument('--notes', required=True)
     r.add_argument('--files', nargs='+', required=True)
     a = ap.parse_args()
-    {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile}[a.cmd](a)
+    {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile,
+     'fetch-profile': cmd_fetch_profile, 'finalize': cmd_finalize}[a.cmd](a)
 
 
 if __name__ == '__main__':

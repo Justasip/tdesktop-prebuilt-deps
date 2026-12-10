@@ -29,6 +29,14 @@ on:
         description: Create draft store releases and the draft profile release
         type: boolean
         default: true
+      validate:
+        description: Validate the draft profile (install, SKIPPING check, tdesktop build)
+        type: boolean
+        default: true
+      finalize:
+        description: After validation passes, publish the profile and its store releases (off until licence compliance, PLAN B3, is in place)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +56,8 @@ jobs:
       mode: ${{ steps.r.outputs.mode }}
       force: ${{ steps.r.outputs.force }}
       publish: ${{ steps.r.outputs.publish }}
+      validate: ${{ steps.r.outputs.validate }}
+      finalize: ${{ steps.r.outputs.finalize }}
     steps:
       - id: r
         env:
@@ -56,6 +66,8 @@ jobs:
           MODE: ${{ inputs.mode || 'full' }}
           FORCE: ${{ inputs.force }}
           PUBLISH: ${{ inputs.publish }}
+          VALIDATE: ${{ inputs.validate }}
+          FINALIZE: ${{ inputs.finalize }}
         run: |
           set -euo pipefail
           if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then sha="$REF"
@@ -66,7 +78,7 @@ jobs:
           slug="${REPO#https://github.com/}"; slug="${slug%.git}"
           sdk="$(curl -fsSL "https://raw.githubusercontent.com/$slug/$sha/docs/building-win.md" | grep 'SDK version' | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/' | head -1)"
           test -n "$sdk"
-          { echo "repo=$REPO"; echo "sha=$sha"; echo "sdk=$sdk"; echo "mode=$MODE"; echo "force=$FORCE"; echo "publish=$PUBLISH"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "repo=$REPO"; echo "sha=$sha"; echo "sdk=$sdk"; echo "mode=$MODE"; echo "force=$FORCE"; echo "publish=$PUBLISH"; echo "validate=$VALIDATE"; echo "finalize=$FINALIZE"; } | tee -a "$GITHUB_OUTPUT"
 
   index:
     runs-on: ubuntu-latest
@@ -328,6 +340,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # draft releases
+    outputs:
+      profile: ${{ steps.profile.outputs.tag }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
       MODE: ${{ needs.setup.outputs.mode }}
@@ -359,11 +373,14 @@ jobs:
       - name: Draft store releases
         if: needs.plan.outputs.any_build == 'true' && hashFiles('pkgs/**') != ''
         run: python3 -I tools/store.py publish --store plan/store.json --dir pkgs
+      # Also for stored stages rebuilt in this run (force, same-group inputs): the
+      # store keeps its release, so the manifest must describe that release, not
+      # the rebuilt archive (manifest.py lets the later directory, frags, win).
       - name: Fragments of stored packages
         if: env.COMPLETE == 'true'
         run: |
           set -euo pipefail
-          stored="$(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print(" ".join(s["name"] for s in p["stages"] if s["location"]=="Libraries" and not s["build"]))' plan/plan.json)"
+          stored="$(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print(" ".join(s["name"] for s in p["stages"] if s["location"]=="Libraries" and s["stored"]))' plan/plan.json)"
           mkdir -p frags
           if [ -n "$stored" ]; then python3 -I tools/store.py fetch --fragments-only --store plan/store.json --plan plan/plan.json --stages $stored --out frags; fi
       - name: Assemble and validate the manifest
@@ -383,6 +400,7 @@ jobs:
             manifest.json.sha256
           retention-days: 90
       - name: Draft profile release
+        id: profile
         if: env.COMPLETE == 'true'
         run: |
           set -euo pipefail
@@ -390,6 +408,58 @@ jobs:
           {
             echo "Dependencies for tdesktop \`$SHA\` ($MODE), Windows x64, built in \`C:\\TBuild\`."
             echo
-            echo "Draft (Phase 1): not validated by a tdesktop build yet. Stage packages are the \`pkg/...\` releases listed in manifest.json."
+            echo "Draft: validation pending. Stage packages are the \`pkg/...\` releases listed in manifest.json."
           } > notes.md
-          python3 -I tools/store.py profile --store plan/store.json --tag "$tag" --title "win64 upstream $MODE ${SHA:0:12}" --notes notes.md --files manifest.json manifest.json.sha256
+          cp installer/Install-TDesktopDeps.ps1 .
+          rc=0
+          python3 -I tools/store.py profile --store plan/store.json --tag "$tag" --title "win64 upstream $MODE ${SHA:0:12}" \
+            --notes notes.md --files manifest.json manifest.json.sha256 Install-TDesktopDeps.ps1 || rc=$?
+          if [ "$rc" = 3 ]; then echo "$tag is already published; nothing to validate"; exit 0; fi
+          [ "$rc" = 0 ]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: [setup, publish]
+    # !cancelled(): build jobs skipped because nothing needed building must not
+    # skip validation (a skipped ancestor otherwise skips its dependents).
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      needs.publish.outputs.profile != '' && needs.setup.outputs.validate == 'true'
+    permissions:
+      contents: write   # the fetch job reads draft releases
+    uses: ./.github/workflows/validate.yml
+    with:
+      profile: ${{ needs.publish.outputs.profile }}
+
+  finalize:
+    needs: [setup, publish, validate]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' && needs.setup.outputs.finalize == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Publish the profile and its store releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.profile }}
+          SHA: ${{ needs.setup.outputs.sha }}
+          MODE: ${{ needs.setup.outputs.mode }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Dependencies for tdesktop \`$SHA\` ($MODE), Windows x64, built in \`C:\\TBuild\`."
+            echo
+            echo "Validated by [this run]($RUN_URL): installed on a fresh runner, upstream \`prepare.py\` skipped every packaged stage, and tdesktop built (Debug) against them."
+            echo
+            echo "Install with the attached \`Install-TDesktopDeps.ps1\` (x64 Native Tools prompt, tdesktop cloned at the commit above into \`C:\\TBuild\\tdesktop\`):"
+            echo
+            echo '```powershell'
+            echo ".\\Install-TDesktopDeps.ps1 -Profile $TAG"
+            echo '```'
+          } > notes.md
+          python3 -I tools/store.py finalize --tag "$TAG" --notes notes.md
