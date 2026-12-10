@@ -13,6 +13,11 @@ LGPL2 = '''                  GNU LIBRARY GENERAL PUBLIC LICENSE
  This license, the Library General Public License, applies to some
  ... the ordinary GNU General Public License ...
 '''
+MIT_TEXT = '''Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software'''
 BSD3 = '''Redistribution and use in source and binary forms, with or without
 modification, are permitted ... Neither the name of the copyright holder'''
 
@@ -98,6 +103,47 @@ class Policy(unittest.TestCase):
         self.assertEqual(len(errs), 2)
         self.assertTrue(any(e.startswith('b:') for e in errs))
         self.assertTrue(any(e.startswith('gone:') for e in errs))
+
+    def test_evidence_and_license_from(self):
+        m = {'stages': [{'name': 'a'}]}
+        good = {'license': 'MIT', 'package_only': ['MIT'],
+                'license_from': [{'url': 'u', 'commit': 'c', 'path': 'LICENSE'},
+                                 {'url': 'u2', 'commit': 'c2', 'path': 'COPYING'}],
+                'evidence': [{'kind': 'explicit', 'scope': 'source', 'url': 'u', 'finding': 'f'}]}
+        self.assertEqual(sources.check_policy(m, {'allow': ['MIT'], 'stages': {'a': good}}), [])
+        self.assertEqual(len(sources.license_from(good)), 2)
+        self.assertEqual(len(sources.license_from({'license_from': good['license_from'][0]})), 1)
+        self.assertEqual(sources.license_from({}), [])
+        for bad in ({'package_only': ['GPL-2.0-only']},
+                    {'license_from': [{'url': 'u', 'path': 'LICENSE'}]},
+                    {'evidence': [{'kind': 'rumour', 'scope': 'source', 'url': 'u', 'finding': 'f'}]},
+                    {'evidence': [{'kind': 'build', 'scope': 'binary', 'finding': 'f'}]}):
+            e = dict(good, **bad)
+            self.assertEqual(len(sources.check_policy(m, {'allow': ['MIT'], 'stages': {'a': e}})), 1, bad)
+
+    def test_package_only_in_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, build = os.path.join(d, 'src'), os.path.join(d, '_build')
+            os.makedirs(src); os.makedirs(build)
+            with open(os.path.join(src, 'LICENSE'), 'w') as f:
+                f.write(MIT_TEXT)
+            stage = {'name': 'a', 'package_id': 'x' * 64, 'sources': {}}
+            entry = {'license': 'BSD-3-Clause', 'evidence': [
+                {'kind': 'build', 'scope': 'package', 'url': 'u', 'finding': 'header only'}]}
+            policy = {'allow': ['MIT', 'BSD-3-Clause'], 'stages': {'a': entry}}
+            rep, _ = sources.evaluate(stage, policy, src, [''], build)
+            self.assertIn('MIT', rep['detected'])
+            self.assertTrue(rep['warnings'])
+            entry['package_only'] = ['MIT']
+            rep, files = sources.evaluate(stage, policy, src, [''], build)
+            self.assertEqual(rep['warnings'], [])
+            self.assertEqual(rep['package_only'], ['MIT'])
+            self.assertEqual(rep['evidence'][0]['finding'], 'header only')
+            out = os.path.join(d, 'N.txt')
+            sources.write_notices(out, stage, rep, files, [src, build])
+            text = open(out).read()
+            self.assertIn('not compiled in: MIT', text)
+            self.assertIn('Evidence (build, package): header only <u>', text)
 
 
 

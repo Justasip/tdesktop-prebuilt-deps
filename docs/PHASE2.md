@@ -147,14 +147,38 @@ Findings so far:
   total about 400 MiB; libjxl 111, qt 60, openh264 57, openssl3 43). The 270
   vendored crates are permissive (MIT, Apache-2.0, BSD, Unicode-3.0, ISC,
   Unlicense) or MPL-2.0 (uniffi, unicode-linebreak).
-- Open review items, which keep `finalize` blocked until a maintainer clears
-  them in the policy: tinylid's late licence; no licence statement in
-  tg_angle (ANGLE's BSD-3-Clause text is taken from ANGLE) and
-  qt6_windows7_patches, whose patch 0004 brings an ANGLE backend
-  from Krita; and, as notes, which third_party code libavif, libjxl and Qt
-  build in. desktop-app/patches (no licence statement either) was cleared by
-  the maintainer on 2026-12-10: its authors apply the patches in the Telegram
-  Desktop builds they distribute.
+- Licence audit with upstream evidence (2026-12-10). The policy now keeps
+  three scopes apart: `license` (compiled code), `package_only` (files the
+  package carries but does not compile, such as headers) and `also_present`
+  (source archive only). Each decision lists its sources as `evidence`, typed
+  explicit, inferred, provenance or build; `license_from` may name several
+  texts. LICENSES.md, "Licence evidence", has the table. Results:
+  - Resolved by build evidence:
+    - **libavif** is `BSD-2-Clause AND BSD-3-Clause`: with
+      `-DAVIF_LIBYUV=OFF` it compiles its copy of libyuv's scaling code.
+    - **libjxl** is `BSD-3-Clause AND MIT AND (Apache-2.0 OR BSD-3-Clause)`:
+      skcms, brotli and highway are compiled in; lcms, libpng, zlib and
+      libjpeg-turbo are not, and plugins are off.
+    - **libheif** is `LGPL-3.0-or-later`, and the package also carries the
+      MIT `heif_cxx.h` header.
+  - **Qt**: the build generated Qt's native SBOM (on by default). The
+    installed documents are pruned, but the build tree keeps the per-package
+    fragments. `tools/qt_components.py` turns them into
+    `licenses/qt_6.12.1-components.json` (52 components).
+  - **qt6_windows7**: `LGPL-3.0-only AND BSD-3-Clause`. The KDE
+    `FindEGL.cmake` notice is kept, and its licence text is added to the
+    source archive.
+  - Open review items, which keep `finalize` blocked until a maintainer clears
+    them in the policy:
+    - tinylid: no permission covers `dc720ee`.
+    - qt6_windows7: desktop-app's own patches, and the upstream commits of the
+      imported ones.
+    - tg_angle: desktop-app's changes, kept separate from ANGLE's BSD code.
+    - Qt: compiled components with licences outside the allowlist.
+  - desktop-app/patches was accepted by the maintainer on 2026-12-10. That is
+    a decision on inferred licensing: patches#135 gives provenance only.
+  - The new `license_from` text and evidence lines reach the source archives
+    when their stages are bundled again (`sources.yml` with `force`).
 - The Windows runners check out with `core.autocrlf=true`, so the build hashed
   CRLF patch files; the patch check accepts either line ending.
 

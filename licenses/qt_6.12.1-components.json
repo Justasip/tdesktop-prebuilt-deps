@@ -1,0 +1,743 @@
+{
+ "generated_from": "qt_sbom fragments of qt_6.12.1",
+ "components": [
+  {
+   "id": "aglfn",
+   "license": "BSD-3-Clause",
+   "version": "1.7",
+   "attribution": "qtbase/src/gui/text/qt_attribution.json",
+   "usage": "Used by PDF generator to make it easier for reader applications to resolve  the original contents of rendered text.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_aglfn"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "blake2",
+   "license": "CC0-1.0 OR Apache-2.0",
+   "version": "ed1974ea83433eba7b2d95c5dcd9ac33cb847913",
+   "attribution": "qtbase/src/3rdparty/blake2/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_blake2"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "catch2",
+   "license": "BSL-1.0",
+   "version": "2.13.10",
+   "attribution": "qtbase/src/testlib/3rdparty/catch2/qt_attribution.json",
+   "usage": "A standalone header file used for testing of the Qt Test module. Shipped in the private QtTest include directory for convenience.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Test_Attribution_catch2"
+   ],
+   "category": "test"
+  },
+  {
+   "id": "cmake-runcmake-test-modules",
+   "license": "BSD-3-Clause",
+   "version": "3.31.5",
+   "attribution": "qtbase/src/testinternal/3rdparty/cmake/qt_attribution.json",
+   "usage": "Used as part of the build system.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "TestInternalsPrivate_Attribution_cmake-runcmake-test-modules"
+   ],
+   "category": "test"
+  },
+  {
+   "id": "cycle",
+   "license": "MIT",
+   "version": "3.3.11",
+   "attribution": "qtbase/src/testlib/3rdparty/cycle/qt_attribution.json",
+   "usage": "Used in the Qt Test module.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Test_Attribution_cycle"
+   ],
+   "category": "test"
+  },
+  {
+   "id": "d3d12memoryallocator",
+   "license": "MIT",
+   "version": "v3.1.0",
+   "attribution": "qtbase/src/3rdparty/D3D12MemoryAllocator/qt_attribution.json",
+   "usage": "Memory management for the D3D12 backend of QRhi.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_d3d12memoryallocator"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "doubleconversion",
+   "license": "BSD-3-Clause",
+   "version": "3.4.0",
+   "attribution": "qtbase/src/3rdparty/double-conversion/qt_attribution.json",
+   "usage": "Used in Qt Core. Configure with -system-doubleconversion or -no-doubleconversion to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_doubleconversion"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "easing",
+   "license": "BSD-3-Clause",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/easing/qt_attribution.json",
+   "usage": "Used in Qt Core (QEasingCurve).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_easing"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "emoji-segmenter",
+   "license": "Apache-2.0",
+   "version": "0.4.0",
+   "attribution": "qtbase/src/3rdparty/emoji-segmenter/qt_attribution.json",
+   "usage": "Used in QtGui for parsing complex emoji sequences. Can be configured using the -emojisegmenter option.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_emoji-segmenter"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "extra-cmake-modules",
+   "license": "BSD-3-Clause",
+   "version": "5.84.0",
+   "attribution": "qtbase/cmake/3rdparty/extra-cmake-modules/qt_attribution.json",
+   "usage": "Used as part of the build system.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Platform_Attribution_extra-cmake-modules"
+   ],
+   "category": "build"
+  },
+  {
+   "id": "freetype",
+   "license": "FTL OR GPL-2.0-only",
+   "version": "2.15.0",
+   "attribution": "qtbase/src/3rdparty/freetype/qt_attribution.json",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "BundledFreetype",
+    "FreetypePrivate"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "freetype-bdf",
+   "license": "MIT",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/freetype/qt_attribution.json",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "BundledFreetype_Attribution_freetype-bdf",
+    "FreetypePrivate_Attribution_freetype-bdf"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "freetype-pcf",
+   "license": "MIT AND MIT-open-group",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/freetype/qt_attribution.json",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "BundledFreetype_Attribution_freetype-pcf",
+    "FreetypePrivate_Attribution_freetype-pcf"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "freetype-zlib",
+   "license": "Zlib",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/freetype/qt_attribution.json",
+   "usage": "Optionally used in Qt GUI and platform plugins. Configure with -no-freetype, or -system-freetype to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "BundledFreetype_Attribution_freetype-zlib",
+    "FreetypePrivate_Attribution_freetype-zlib"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "glslang",
+   "license": "BSD-3-Clause AND LicenseRef-MIT-Khronos-old AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 AND AML-glslang",
+   "version": "16.3.0",
+   "attribution": "qtshadertools/src/3rdparty/glslang/qt_attribution.json",
+   "usage": "Compile GLSL to SPIR-V.",
+   "modules": [
+    "qtshadertools"
+   ],
+   "targets": [
+    "BundledGlslang_Glslang",
+    "BundledGlslang_Osdependent",
+    "BundledGlslang_Spirv"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "grayraster",
+   "license": "FTL OR GPL-2.0-only",
+   "version": "unknown",
+   "attribution": "qtbase/src/gui/painting/qt_attribution.json",
+   "usage": "Used in Qt GUI.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_grayraster"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "harfbuzz-ng",
+   "license": "MIT",
+   "version": "15.1.0",
+   "attribution": "qtbase/src/3rdparty/harfbuzz-ng/qt_attribution.json",
+   "usage": "Optionally used in Qt GUI. Configure with -system-harfbuzz to force the use of the system library, or -qt-harfbuzz to link statically to the library that is bundled with your Qt version.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "BundledHarfbuzz",
+    "HarfbuzzPrivate"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "icc-srgb-color-profile",
+   "license": "LicenseRef-ICC-License",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/icc/qt_attribution.json",
+   "usage": "Used in Qt Gui (Embedded into PDF/A-1b files generated by QPrinter/QPdfWriter).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_icc-srgb-color-profile"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "kwin",
+   "license": "BSD-3-Clause",
+   "version": "5.13.4",
+   "attribution": "qtbase/cmake/3rdparty/kwin/qt_attribution.json",
+   "usage": "Used as part of the build system.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Platform_Attribution_kwin"
+   ],
+   "category": "build"
+  },
+  {
+   "id": "libdbus-1-headers",
+   "license": "AFL-2.1 OR GPL-2.0-or-later",
+   "version": "1.13.12",
+   "attribution": "qtbase/src/dbus/qt_attribution.json",
+   "usage": "Qt D-Bus uses constants and typedefs from libdbus-1 headers.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "DBus_Attribution_libdbus-1-headers"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "libpng",
+   "license": "Libpng AND libpng-2.0",
+   "version": "1.6.59",
+   "attribution": "qtbase/src/3rdparty/libpng/qt_attribution.json",
+   "usage": "Used in the qpng image plugin. Configure with -system-libpng or -no-libpng to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "BundledLibpng",
+    "PngPrivate"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "libpsl",
+   "license": "BSD-3-Clause",
+   "version": "664f3dc85259ec65e30248a61fa1c45b7b0e4c3f",
+   "attribution": "qtbase/src/3rdparty/libpsl/qt_attribution.json",
+   "usage": "Used to compress the embedded copy of publicsuffix list and",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Network_Attribution_libpsl"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "libtiff",
+   "license": "libtiff",
+   "version": "4.7.2",
+   "attribution": "qtimageformats/src/3rdparty/libtiff/qt_attribution.json",
+   "usage": "Used in the qtiff image plugin if no system libtiff is found.",
+   "modules": [
+    "qtimageformats"
+   ],
+   "targets": [
+    "QTiffPlugin_Attribution_libtiff"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "linuxperf",
+   "license": "GPL-2.0-only WITH Linux-syscall-note",
+   "version": "7.0",
+   "attribution": "qtbase/src/testlib/3rdparty/linux/qt_attribution.json",
+   "usage": "Used on Linux and Android in the Qt Test module.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Test_Attribution_linuxperf"
+   ],
+   "category": "test"
+  },
+  {
+   "id": "md4",
+   "license": "CC0-1.0",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/md4/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_md4"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "md4c",
+   "license": "MIT",
+   "version": "0.6.0",
+   "attribution": "qtbase/src/3rdparty/md4c/qt_attribution.json",
+   "usage": "Optionally used in QTextDocument if configured with textmarkdownreader.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_md4c"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "md5",
+   "license": "CC0-1.0",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/md5/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_md5"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "opengl-es2-headers",
+   "license": "MIT",
+   "version": "Revision 27673",
+   "attribution": "qtbase/src/gui/opengl/qt_attribution.json",
+   "usage": "Used on Windows and Linux in the OpenGL related headers of Qt GUI.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_opengl-es2-headers"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "opengl-headers",
+   "license": "MIT",
+   "version": "Revision 27684",
+   "attribution": "qtbase/src/gui/opengl/qt_attribution.json",
+   "usage": "Used on Windows and Linux in the OpenGL related headers of Qt GUI.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_opengl-headers"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "pcre2",
+   "license": "LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception",
+   "version": "10.49",
+   "attribution": "qtbase/src/3rdparty/pcre2/qt_attribution.json",
+   "usage": "Used in Qt Core (QRegularExpression).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Bootstrap_Attribution_pcre2",
+    "BundledPcre2"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "pcre2-sljit",
+   "license": "BSD-2-Clause",
+   "version": "10.49",
+   "attribution": "qtbase/src/3rdparty/pcre2/qt_attribution.json",
+   "usage": "Used in Qt Core (QRegularExpression).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Bootstrap_Attribution_pcre2-sljit",
+    "BundledPcre2_Attribution_pcre2-sljit"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "psl-data",
+   "license": "MPL-2.0",
+   "version": "2026-05-14_08-35-31_UTC",
+   "attribution": "qtbase/src/3rdparty/libpsl/qt_attribution.json",
+   "usage": "Used in Qt Network to avoid setting \\\"supercookies\\\" in the cookie jar",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Network_Attribution_psl-data"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "rfc6234",
+   "license": "BSD-3-Clause",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/rfc6234/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash and QMessageAuthenticationCode)",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_rfc6234"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "rhi-miniengine-d3d12-mipmap",
+   "license": "MIT",
+   "version": "0aa79bad78992da0b6a8279ddb9002c1753cb849",
+   "attribution": "qtbase/src/gui/rhi/qt_attribution.json",
+   "usage": "Compute shader for mipmap generation with Direct 3D 12",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_rhi-miniengine-d3d12-mipmap"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "sha1",
+   "license": "LicenseRef-SHA1-Public-Domain",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/sha1/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_sha1"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "sha3_endian",
+   "license": "BSD-2-Clause",
+   "version": "1.0.0",
+   "attribution": "qtbase/src/3rdparty/sha3/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_sha3_endian"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "sha3_keccak",
+   "license": "CC0-1.0",
+   "version": "3.2",
+   "attribution": "qtbase/src/3rdparty/sha3/qt_attribution.json",
+   "usage": "Used in Qt Core (QCryptographicHash).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_sha3_keccak"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "siphash",
+   "license": "CC0-1.0",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/siphash/qt_attribution.json",
+   "usage": "Used in Qt Core (QHash)",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_siphash"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "smooth-scaling-algorithm",
+   "license": "BSD-2-Clause AND Imlib2",
+   "version": "unknown",
+   "attribution": "qtbase/src/gui/painting/qt_attribution.json",
+   "usage": "Used in Qt Gui (QImage::transformed() functions).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_smooth-scaling-algorithm"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "spirvcross",
+   "license": "Apache-2.0 AND LicenseRef-MIT-Khronos-old",
+   "version": "1a6169566c73d3da552748fc372fe2bbb856e46e",
+   "attribution": "qtshadertools/src/3rdparty/SPIRV-Cross/qt_attribution.json",
+   "usage": "Shader code generation.",
+   "modules": [
+    "qtshadertools"
+   ],
+   "targets": [
+    "BundledSpirv_Cross"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "sqlite",
+   "license": "blessing",
+   "version": "3.54.1",
+   "attribution": "qtbase/src/3rdparty/sqlite/qt_attribution.json",
+   "usage": "Used in Qt SQL Lite plugin. Configure Qt with -system-sqlite or -no-sqlite to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "QSQLiteDriverPlugin_Attribution_sqlite"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "tika-mimetypes",
+   "license": "Apache-2.0",
+   "version": "c29724782854bb5a319f4a1940d0828a58ace3f9",
+   "attribution": "qtbase/src/corelib/mimetypes/3rdparty/qt_attribution.json",
+   "usage": "Qt Core uses a copy of the Apache Tika MimeType Definitions if shared-mime-info isn't installed on the system.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_tika-mimetypes"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "tinycbor",
+   "license": "MIT",
+   "version": "7.1",
+   "attribution": "qtbase/src/3rdparty/tinycbor/qt_attribution.json",
+   "usage": "Used for QCborStreamReader and QCborStreamWriter.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_tinycbor"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "tlexpected",
+   "license": "CC0-1.0",
+   "version": "41d3e1f48d682992a2230b2a715bca38b848b269",
+   "attribution": "qtbase/src/corelib/global/qt_attribution.json",
+   "usage": "Available as a private type in all Qt modules",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_tlexpected"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "unicode-character-database",
+   "license": "Unicode-3.0",
+   "version": "36",
+   "attribution": "qtbase/src/corelib/text/qt_attribution.json",
+   "usage": "Qt Core uses data obtained from UCD files for working with characters and strings.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_unicode-character-database"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "unicode-cldr",
+   "license": "Unicode-3.0",
+   "version": "v48.2",
+   "attribution": "qtbase/src/corelib/text/qt_attribution.json",
+   "usage": "Used in Qt Core (QTimeZone, QLocale).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Core_Attribution_unicode-cldr"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "valgrind",
+   "license": "BSD-4-Clause",
+   "version": "3.25.1",
+   "attribution": "qtbase/src/testlib/3rdparty/valgrind/qt_attribution.json",
+   "usage": "Used on Linux ond MacOS in the Qt Test module.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Test_Attribution_valgrind"
+   ],
+   "category": "test"
+  },
+  {
+   "id": "vulkanmemoryallocator",
+   "license": "MIT",
+   "version": "3.3.0",
+   "attribution": "qtbase/src/3rdparty/VulkanMemoryAllocator/qt_attribution.json",
+   "usage": "Memory management for the Vulkan backend of QRhi.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_vulkanmemoryallocator"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "webgradients",
+   "license": "MIT",
+   "version": "unknown",
+   "attribution": "qtbase/util/gradientgen/qt_attribution.json",
+   "usage": "Used in Qt GUI to provide presets for QGradient.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_webgradients"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "wintab",
+   "license": "LicenseRef-Lcs-Telegraphics",
+   "version": "unknown",
+   "attribution": "qtbase/src/3rdparty/wintab/qt_attribution.json",
+   "usage": "Used in the Qt platform plugin for Windows. Configure with -no-feature-tabletevent to avoid.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "QWindowsIntegrationPlugin_Attribution_wintab"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "xserverhelper",
+   "license": "X11 AND HPND",
+   "version": "unknown",
+   "attribution": "qtbase/src/gui/painting/qt_attribution.json",
+   "usage": "Used in Qt GUI (QRegion).",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_xserverhelper"
+   ],
+   "category": "library"
+  },
+  {
+   "id": "xsvg",
+   "license": "HPND-sell-variant",
+   "version": "0.2.1",
+   "attribution": "qtbase/src/gui/util/qt_attribution.json",
+   "usage": "Used in the Qt GUI library.",
+   "modules": [
+    "qtbase"
+   ],
+   "targets": [
+    "Gui_Attribution_xsvg"
+   ],
+   "category": "library"
+  }
+ ]
+}
