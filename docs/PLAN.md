@@ -1,6 +1,6 @@
 # tdesktop-prebuilt-deps: feasibility study and implementation plan
 
-Status: **Phase 0 (feasibility spike) complete, verdict go**: see [PHASE0.md](PHASE0.md). **Phase 1 (planner, builder, draft store releases) complete**: see [PHASE1.md](PHASE1.md), which also lists where the implementation deviates from §3. Next: Phase 2.
+Status: **Phase 0 (feasibility spike) complete, verdict go**: see [PHASE0.md](PHASE0.md). **Phase 1 (planner, builder, draft store releases) complete**: see [PHASE1.md](PHASE1.md), which also lists where the implementation deviates from §3. **Phase 2 in progress** (installer and validation done): see [PHASE2.md](PHASE2.md).
 Packaged mode with public Qt was evaluated and is **not pursued** (§1.9, §8).
 
 Decisions (maintainer, 2026-12-09): both Debug and Release are supported, and

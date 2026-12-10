@@ -1,5 +1,9 @@
 # Phase 1: planner and builder
 
+> Run numbers in this document refer to the repository's original instance; its
+> workflow run history was not carried over when the repository was recreated
+> on 2026-12-10. The results are recorded here in full.
+
 Status: **complete**. All three acceptance runs passed (§4): a full build into
 draft store releases, a no-op rerun, and a forced `qt` rebuild from store
 inputs.
