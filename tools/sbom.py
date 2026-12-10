@@ -156,7 +156,7 @@ def build(manifest, manifest_sha256, reports, tag, repository):
         'dataLicense': 'CC0-1.0',
         'SPDXID': 'SPDXRef-DOCUMENT',
         'name': 'tdesktop-prebuilt-deps %s' % tag,
-        'documentNamespace': 'https://github.com/%s/releases/tag/%s#sbom-%s' % (repository, tag, manifest_sha256),
+        'documentNamespace': 'https://github.com/%s/releases/tag/%s/sbom-%s' % (repository, tag, manifest_sha256),
         'creationInfo': {'created': manifest.get('generated'), 'creators': ['Tool: ' + TOOL,
                                                                             'Organization: NOASSERTION']},
         'packages': packages,

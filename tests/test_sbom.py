@@ -18,7 +18,8 @@ CRATES = [{'crate': 'aead-0.5.2', 'license': 'MIT OR Apache-2.0'},
 
 def fixture_sbom():
     manifest = helpers.fixture('manifest.json')
-    policy = json.load(open(helpers.os.path.join(helpers.ROOT, 'licenses', 'policy.json'), encoding='utf-8'))
+    with open(helpers.os.path.join(helpers.ROOT, 'licenses', 'policy.json'), encoding='utf-8') as f:
+        policy = json.load(f)
     reports = {}
     for st in manifest['stages']:
         reports[st['name']] = {'package_id': st['package_id'],
@@ -37,6 +38,7 @@ class SbomTests(unittest.TestCase):
         d = self.doc
         self.assertEqual((d['spdxVersion'], d['dataLicense'], d['SPDXID']), ('SPDX-2.3', 'CC0-1.0', 'SPDXRef-DOCUMENT'))
         self.assertTrue(d['documentNamespace'].startswith('https://github.com/owner/repo/releases/tag/' + TAG))
+        self.assertNotIn('#', d['documentNamespace'])   # SPDX: a URI without fragment
         self.assertEqual(d['creationInfo']['created'], self.manifest['generated'])
 
     def test_ids_are_unique_and_valid(self):
