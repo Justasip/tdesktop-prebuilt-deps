@@ -373,11 +373,14 @@ jobs:
       - name: Draft store releases
         if: needs.plan.outputs.any_build == 'true' && hashFiles('pkgs/**') != ''
         run: python3 -I tools/store.py publish --store plan/store.json --dir pkgs
+      # Also for stored stages rebuilt in this run (force, same-group inputs): the
+      # store keeps its release, so the manifest must describe that release, not
+      # the rebuilt archive (manifest.py lets the later directory, frags, win).
       - name: Fragments of stored packages
         if: env.COMPLETE == 'true'
         run: |
           set -euo pipefail
-          stored="$(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print(" ".join(s["name"] for s in p["stages"] if s["location"]=="Libraries" and not s["build"]))' plan/plan.json)"
+          stored="$(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print(" ".join(s["name"] for s in p["stages"] if s["location"]=="Libraries" and s["stored"]))' plan/plan.json)"
           mkdir -p frags
           if [ -n "$stored" ]; then python3 -I tools/store.py fetch --fragments-only --store plan/store.json --plan plan/plan.json --stages $stored --out frags; fi
       - name: Assemble and validate the manifest

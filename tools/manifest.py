@@ -81,8 +81,9 @@ def structural_errors(m):
         for i in s.get('inputs', []):
             if ids.get(i['name']) != i['package_id']:
                 errs.append('%s: input %s is not the package in this manifest' % (s['name'], i['name']))
-        if s.get('mode') != m.get('mode'):
-            errs.append('%s: mode %s differs from the manifest' % (s['name'], s.get('mode')))
+        # A fragment's mode may differ from the profile's: a stage whose commands
+        # do not depend on the mode has the same key, hence the same package, in
+        # both modes, and is shared by their profiles.
         if len(s.get('assets', [])) == 1 and s['assets'][0]['sha256'] != s['archive']['sha256']:
             errs.append('%s: single asset is not the archive' % s['name'])
     return errs

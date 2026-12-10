@@ -180,7 +180,8 @@ def make_plan(keys, graph, toolchain, store, force=(), profile='upstream'):
     order = [s['name'] for s in keys['stages']]
     by_name = {s['name']: s for s in keys['stages']}
     group_of = {s: g['name'] for g in groups for s in g['stages']}
-    stored = {r['tag'] for r in store.get('releases', [])}
+    # Incomplete releases (an interrupted upload) count as absent and are rebuilt.
+    stored = {r['tag'] for r in store.get('releases', []) if r.get('complete', True)}
 
     force = set(force)
     known = set(order) | {g['name'] for g in groups} | {'all'}

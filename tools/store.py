@@ -84,14 +84,26 @@ def list_releases():
     return out
 
 
+def is_complete(tag, assets):
+    """A store release is complete once its fragment is uploaded: publish
+    uploads the archive parts first and the fragment last, and a fetch checks
+    the parts against the fragment."""
+    if not tag.startswith('pkg/'):
+        return True
+    _, stage, id12 = tag.split('/', 2)
+    return any(x['name'] == '%s-%s.json' % (stage, id12) for x in assets)
+
+
 def cmd_index(a):
     rels = []
     for r in list_releases():
         if not r['tag_name'].startswith(PREFIXES):
             continue
+        assets = [{'name': x['name'], 'id': x['id'], 'size': x['size']} for x in r['assets']
+                  if x.get('state', 'uploaded') == 'uploaded']
         rels.append({'tag': r['tag_name'], 'id': r['id'], 'draft': r['draft'],
                      'prerelease': r['prerelease'], 'name': r['name'],
-                     'assets': [{'name': x['name'], 'id': x['id'], 'size': x['size']} for x in r['assets']]})
+                     'complete': is_complete(r['tag_name'], assets), 'assets': assets})
     with open(a.out, 'w', encoding='utf-8') as f:
         json.dump({'repository': REPO, 'releases': rels}, f, indent=1)
     print('store: %d releases indexed' % len(rels))
@@ -254,7 +266,7 @@ def stage_notes(frag):
 
 def cmd_publish(a):
     with open(a.store, encoding='utf-8') as f:
-        stored = {r['tag'] for r in json.load(f)['releases']}
+        rels = {r['tag']: r for r in json.load(f)['releases']}
     frags = sorted(glob.glob(os.path.join(a.dir, '**', '*.json'), recursive=True))
     created = skipped = 0
     for fp in frags:
@@ -262,10 +274,15 @@ def cmd_publish(a):
             frag = json.load(f)
         if frag.get('schema') != 1 or 'tag' not in frag:
             continue
-        if frag['tag'] in stored:
+        old = rels.get(frag['tag'])
+        if old and old.get('complete', True):
             skipped += 1
             print('store: %s exists, not replaced' % frag['tag'])
             continue
+        if old:
+            # Left behind by an interrupted upload: replace it.
+            request('DELETE', '%s/repos/%s/releases/%d' % (API, REPO, old['id']), ok=(204, 404))
+            print('store: %s was incomplete, replacing it' % frag['tag'])
         rel = create_draft(frag['tag'], '%s %s' % (frag['name'], frag['package_id'][:12]), stage_notes(frag))
         folder = os.path.dirname(fp)
         for asset in frag['assets']:
