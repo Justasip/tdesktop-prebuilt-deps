@@ -49,7 +49,7 @@ and **no profile is published while any remains**.
 
 | Package | Licence (SPDX) | Review |
 |---|---|---|
-| patches | `LicenseRef-patches` | yes |
+| patches | `LicenseRef-patches` | |
 | lzma | `LicenseRef-public-domain` |  |
 | zlib | `Zlib` |  |
 | mozjpeg | `IJG AND BSD-3-Clause AND Zlib` |  |
@@ -89,10 +89,14 @@ Open questions (docs/PLAN.md B3):
   author added the GPL-3.0 licence in `3aa39d3` (2026-12-07) and the Cargo
   licence field in `64739ce`; confirmation that it covers the pinned revision
   has been requested.
-- **desktop-app/patches**, **tg_angle**, **qt6_windows7_patches**: no licence
-  file. The patches are treated as under the licence of the project they
-  modify; tg_angle as ANGLE's BSD-3-Clause, whose text the source archive
-  carries. A licence statement has been requested from desktop-app.
+- **tg_angle**, **qt6_windows7_patches**: no licence file. The patches are
+  treated as under the licence of the project they modify; tg_angle as
+  ANGLE's BSD-3-Clause, whose text the source archive carries. A licence
+  statement has been requested from desktop-app.
+- **desktop-app/patches** has no licence file either. It is accepted as is:
+  Telegram Desktop's developers write these patches and apply them in the
+  Telegram Desktop builds they distribute, so they are under the licence of
+  the project each one modifies.
 
 ## Patents
 

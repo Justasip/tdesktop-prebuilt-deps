@@ -10,7 +10,7 @@
   "patches": {
    "license": "LicenseRef-patches",
    "no_license_file": "desktop-app/patches has no licence file. Each patch is a modification of the project it applies to and is distributed under that project's licence (Qt: LGPL-3.0-only; FFmpeg: LGPL-2.1-or-later; and so on); the build scripts are trivial.",
-   "review": "B3(c): ask desktop-app to add a licence statement."
+   "note": "Review cleared by the maintainer (2026-12-10) without waiting for a licence statement: the patches are written by Telegram Desktop's own developers, who apply them in the builds of Telegram Desktop (GPL-3.0) they distribute, so they convey them under the licences of the projects patched; a licence statement has still been requested from desktop-app."
   },
   "lzma": {
    "license": "LicenseRef-public-domain",

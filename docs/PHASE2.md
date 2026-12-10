@@ -149,10 +149,12 @@ Findings so far:
   Unlicense) or MPL-2.0 (uniffi, unicode-linebreak).
 - Open review items, which keep `finalize` blocked until a maintainer clears
   them in the policy: tinylid's late licence; no licence statement in
-  desktop-app/patches, tg_angle (ANGLE's BSD-3-Clause text is taken from
-  ANGLE) and qt6_windows7_patches, whose patch 0004 brings an ANGLE backend
+  tg_angle (ANGLE's BSD-3-Clause text is taken from ANGLE) and
+  qt6_windows7_patches, whose patch 0004 brings an ANGLE backend
   from Krita; and, as notes, which third_party code libavif, libjxl and Qt
-  build in.
+  build in. desktop-app/patches (no licence statement either) was cleared by
+  the maintainer on 2026-12-10: its authors apply the patches in the Telegram
+  Desktop builds they distribute.
 - The Windows runners check out with `core.autocrlf=true`, so the build hashed
   CRLF patch files; the patch check accepts either line ending.
 
