@@ -1,0 +1,177 @@
+# Builds one job group of upstream prepare.py stages (graph/win64.json) on a
+# free standard Windows runner and packs each built stage into a store package.
+# Called by release.yml; inputs come from the plan job.
+name: Build group
+
+on:
+  workflow_call:
+    inputs:
+      group:          { type: string,  required: true }
+      stages:         { type: string,  required: true }   # stages to build, space separated
+      restore:        { type: string,  default: '' }      # input stages to unpack first
+      restore_groups: { type: string,  default: '' }      # groups of this run whose pkg-<group> artifacts hold some of them
+      restore_store:  { type: boolean, default: false }   # some come from the store-pkgs artifact
+      mode:           { type: string,  required: true }   # full | skip-release
+      tdesktop_repo:  { type: string,  required: true }
+      tdesktop_sha:   { type: string,  required: true }
+      sdk:            { type: string,  required: true }
+      build_timeout:  { type: number,  default: 320 }     # minutes; leaves room for packing
+
+permissions:
+  contents: read
+  actions: read   # gh run download of this run's artifacts
+
+jobs:
+  build:
+    name: ${{ inputs.group }}
+    runs-on: windows-2025
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      METRICS: ${{ github.workspace }}\metrics-${{ inputs.group }}
+      OWNERSHIP: ${{ github.workspace }}\ownership
+      PLAN_DIR: ${{ github.workspace }}\plan
+      IS_LIBS: ${{ inputs.group != 'thirdparty' }}
+    steps:
+      - name: Checkout tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: tooling
+
+      - name: Prepare runner (cleanup, C:\TBuild, tdesktop checkout)
+        run: tooling\ci\build\Prepare-Runner.ps1 -TDesktopRepo '${{ inputs.tdesktop_repo }}' -TDesktopSha '${{ inputs.tdesktop_sha }}' -MetricsDir $env:METRICS
+
+      # Same CMake tweak upstream applies: no /Zi in Debug flags.
+      - name: Patch CMake MSVC module
+        shell: bash
+        run: |
+          printf '%s\n' 'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/cmake-root.txt" "${CMAKE_ROOT}")' > "$RUNNER_TEMP/cmake-root.cmake"
+          cmake -P "$RUNNER_TEMP/cmake-root.cmake"
+          module="$(cygpath -u "$(cat "$RUNNER_TEMP/cmake-root.txt")")/Modules/Platform/Windows-MSVC.cmake"
+          test -f "$module"
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$module"
+
+      - name: Native Tools Command Prompt (x64, MSVC 14.44)
+        uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: ${{ inputs.sdk }}
+          toolset: '14.44'
+
+      - name: Download plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: plan
+          path: ${{ env.PLAN_DIR }}
+
+      - name: Check toolchain against the plan
+        run: tooling\ci\build\Get-Toolchain.ps1 -Out "$env:METRICS\toolchain.json" -Expect "$env:PLAN_DIR\toolchain.json"
+
+      - name: Download ThirdParty
+        if: inputs.group != 'thirdparty'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: thirdparty
+          path: ${{ runner.temp }}\in-thirdparty
+
+      - name: Download input packages
+        if: inputs.restore != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GROUPS: ${{ inputs.restore_groups }}
+          FROM_STORE: ${{ inputs.restore_store }}
+        run: |
+          $d = "$env:RUNNER_TEMP\in-pkgs"
+          foreach ($g in ($env:GROUPS -split '\s+' | Where-Object { $_ })) {
+            gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY -n "pkg-$g" -D "$d\$g"
+            if ($LASTEXITCODE) { throw "download of pkg-$g failed" }
+          }
+          if ($env:FROM_STORE -eq 'true') {
+            gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY -n store-pkgs -D "$d\store"
+            if ($LASTEXITCODE) { throw 'download of store-pkgs failed' }
+          }
+
+      - name: Unpack inputs
+        if: inputs.group != 'thirdparty'
+        run: |
+          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\in-thirdparty" -File) {
+            tooling\ci\build\Archive.ps1 -Action unpack -Archive $f.FullName -MetricsDir $env:METRICS -Label "restore-$($f.Name)"
+            Remove-Item $f.FullName
+          }
+          if ('${{ inputs.restore }}') {
+            python tooling\tools\package.py restore --plan "$env:PLAN_DIR\plan.json" --libs C:\TBuild\Libraries\win64 `
+              --stages ${{ inputs.restore }} --dirs "$env:RUNNER_TEMP\in-pkgs" --temp $env:RUNNER_TEMP
+            if ($LASTEXITCODE) { throw 'restore failed' }
+            Remove-Item -Recurse -Force "$env:RUNNER_TEMP\in-pkgs"
+          }
+          "C: free after restore: {0:N1} GB" -f ((Get-PSDrive C).Free / 1GB)
+
+      - name: Build stages (${{ inputs.stages }})
+        timeout-minutes: ${{ inputs.build_timeout }}
+        run: >
+          tooling\ci\build\Invoke-Build.ps1 -Stages '${{ inputs.stages }}' -Mode '${{ inputs.mode }}'
+          -PlanFile "$env:PLAN_DIR\plan.json" -MetricsDir $env:METRICS -OwnershipDir $env:OWNERSHIP
+          -ToolsDir "$env:GITHUB_WORKSPACE\tooling\tools"
+
+      - name: Pack ThirdParty for later jobs
+        id: pack-tp
+        if: inputs.group == 'thirdparty'
+        run: |
+          # The pacman package cache is not part of any key and is not needed later.
+          Remove-Item C:\TBuild\ThirdParty\msys64\var\cache\pacman\pkg\* -Force -ErrorAction SilentlyContinue
+          tooling\ci\build\Archive.ps1 -Action pack -Archive "$env:RUNNER_TEMP\thirdparty" -Paths ThirdParty -MetricsDir $env:METRICS -Label thirdparty
+
+      - name: Upload ThirdParty
+        if: inputs.group == 'thirdparty'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: thirdparty
+          path: ${{ steps.pack-tp.outputs.file }}
+          compression-level: 0
+          retention-days: 1
+
+      - name: Record source revisions
+        if: env.IS_LIBS == 'true'
+        run: |
+          python tooling\tools\snapshot.py revisions --libs C:\TBuild\Libraries\win64 --stages ${{ inputs.stages }} --out "$env:METRICS\revisions.json"
+          if ($LASTEXITCODE) { throw 'revisions failed' }
+
+      - name: Prune (upstream rule) and pack store packages
+        if: env.IS_LIBS == 'true'
+        run: |
+          python tooling\tools\package.py pack --libs C:\TBuild\Libraries\win64 --group '${{ inputs.group }}' `
+            --plan "$env:PLAN_DIR\plan.json" --keys "$env:PLAN_DIR\keys.json" --toolchain "$env:METRICS\toolchain.json" `
+            --ownership-dir $env:OWNERSHIP --revisions "$env:METRICS\revisions.json" --tdesktop C:\TBuild\tdesktop `
+            --out "$env:RUNNER_TEMP\pkg-${{ inputs.group }}" --temp $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'packing failed' }
+          Copy-Item "$env:RUNNER_TEMP\pkg-${{ inputs.group }}\*.json" $env:METRICS
+
+      - name: Upload store packages
+        if: env.IS_LIBS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pkg-${{ inputs.group }}
+          path: ${{ runner.temp }}\pkg-${{ inputs.group }}
+          compression-level: 0
+          retention-days: 3
+
+      - name: Compress logs
+        if: always()
+        run: |
+          New-Item -ItemType File -Force -Path "$env:METRICS\monitor.stop" | Out-Null
+          if (Test-Path $env:OWNERSHIP) { Copy-Item -Recurse $env:OWNERSHIP "$env:METRICS\ownership" }
+          if (Test-Path "$env:METRICS\logs") {
+            Compress-Archive -Path "$env:METRICS\logs\*" -DestinationPath "$env:METRICS\logs.zip" -CompressionLevel Optimal
+            Remove-Item -Recurse -Force "$env:METRICS\logs"
+          }
+
+      - name: Upload metrics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: metrics-${{ inputs.group }}
+          path: ${{ env.METRICS }}
+          retention-days: 30

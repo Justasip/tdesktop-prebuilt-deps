@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""The package store: GitHub Releases of this repository.
+
+  pkg/<stage>/<id12>              one stage package (archive or parts + fragment)
+  win64/<profile>/<mode>/<sha12>  one profile (manifest.json)
+
+Phase 1 creates drafts only. Listing and downloading drafts needs a token
+with push access (contents: write), so only the ubuntu jobs that run no
+upstream code use this script.
+
+  store.py index --out store.json
+  store.py fetch --store store.json --plan plan.json --stages S... --out DIR [--fragments-only]
+  store.py publish --store store.json --dir DIR
+  store.py profile --store store.json --tag TAG --title T --notes FILE --files F...
+
+Uses GITHUB_TOKEN (or GH_TOKEN), GITHUB_REPOSITORY and GITHUB_API_URL.
+"""
+import argparse
+import glob
+import http.client
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API = os.environ.get('GITHUB_API_URL', 'https://api.github.com').rstrip('/')
+REPO = os.environ.get('GITHUB_REPOSITORY', '')
+TOKEN = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or ''
+PREFIXES = ('pkg/', 'win64/')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def request(method, url, data=None, headers=None, ok=(200, 201, 204), retries=4):
+    hdrs = {'Authorization': 'Bearer ' + TOKEN, 'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'tdesktop-prebuilt-deps-store'}
+    hdrs.update(headers or {})
+    body = json.dumps(data).encode() if isinstance(data, (dict, list)) else data
+    if isinstance(data, (dict, list)):
+        hdrs['Content-Type'] = 'application/json'
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, data=body, method=method, headers=hdrs)
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw and 'json' in r.headers.get('Content-Type', '') else raw)
+        except urllib.error.HTTPError as e:
+            if e.code in ok:
+                return e.code, None
+            if e.code >= 500 and attempt < retries:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise SystemExit('store: %s %s -> %d %s' % (method, url, e.code, e.read()[:500]))
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt < retries:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise SystemExit('store: %s %s failed: %s' % (method, url, e))
+
+
+def list_releases():
+    out, page = [], 1
+    while True:
+        _, data = request('GET', '%s/repos/%s/releases?per_page=100&page=%d' % (API, REPO, page))
+        if not data:
+            break
+        out.extend(data)
+        page += 1
+    return out
+
+
+def cmd_index(a):
+    rels = []
+    for r in list_releases():
+        if not r['tag_name'].startswith(PREFIXES):
+            continue
+        rels.append({'tag': r['tag_name'], 'id': r['id'], 'draft': r['draft'],
+                     'prerelease': r['prerelease'], 'name': r['name'],
+                     'assets': [{'name': x['name'], 'id': x['id'], 'size': x['size']} for x in r['assets']]})
+    with open(a.out, 'w', encoding='utf-8') as f:
+        json.dump({'repository': REPO, 'releases': rels}, f, indent=1)
+    print('store: %d releases indexed' % len(rels))
+
+
+def download_asset(asset_id, dest):
+    url = '%s/repos/%s/releases/assets/%d' % (API, REPO, asset_id)
+    opener = urllib.request.build_opener(NoRedirect)
+    req = urllib.request.Request(url, headers={
+        'Authorization': 'Bearer ' + TOKEN, 'Accept': 'application/octet-stream',
+        'User-Agent': 'tdesktop-prebuilt-deps-store'})
+    for attempt in range(5):
+        try:
+            try:
+                resp = opener.open(req, timeout=120)
+            except urllib.error.HTTPError as e:
+                if e.code not in (301, 302, 307):
+                    raise
+                # Signed storage URL: must be fetched without our Authorization header.
+                resp = urllib.request.urlopen(urllib.request.Request(
+                    e.headers['Location'], headers={'User-Agent': 'tdesktop-prebuilt-deps-store'}), timeout=600)
+            with resp, open(dest + '.part', 'wb') as f:
+                while True:
+                    chunk = resp.read(1 << 22)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+            os.replace(dest + '.part', dest)
+            return
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt == 4:
+                raise SystemExit('store: download of asset %d failed: %s' % (asset_id, e))
+            time.sleep(10 * (attempt + 1))
+
+
+def cmd_fetch(a):
+    with open(a.store, encoding='utf-8') as f:
+        store = {r['tag']: r for r in json.load(f)['releases']}
+    with open(a.plan, encoding='utf-8') as f:
+        plan = {s['name']: s for s in json.load(f)['stages']}
+    os.makedirs(a.out, exist_ok=True)
+    for s in a.stages:
+        tag = plan[s]['tag']
+        rel = store.get(tag)
+        if not rel:
+            raise SystemExit('store: %s is not in the store' % tag)
+        for asset in rel['assets']:
+            if a.fragments_only and not asset['name'].endswith('.json'):
+                continue
+            dest = os.path.join(a.out, asset['name'])
+            download_asset(asset['id'], dest)
+            if os.path.getsize(dest) != asset['size']:
+                raise SystemExit('store: size mismatch for %s' % asset['name'])
+        print('store: fetched %s' % tag, flush=True)
+
+
+def upload_asset(release_id, path, name=None):
+    name = name or os.path.basename(path)
+    size = os.path.getsize(path)
+    target = urllib.parse.urlparse(API.replace('://api.', '://uploads.', 1))
+    url = '/repos/%s/releases/%d/assets?name=%s' % (REPO, release_id, urllib.parse.quote(name))
+    if target.path and target.path != '/':
+        url = target.path.rstrip('/') + url
+    for attempt in range(5):
+        conn = http.client.HTTPSConnection(target.netloc, timeout=600)
+        try:
+            conn.putrequest('POST', url)
+            for k, v in (('Authorization', 'Bearer ' + TOKEN), ('Accept', 'application/vnd.github+json'),
+                         ('Content-Type', 'application/octet-stream'), ('Content-Length', str(size)),
+                         ('User-Agent', 'tdesktop-prebuilt-deps-store')):
+                conn.putheader(k, v)
+            conn.endheaders()
+            with open(path, 'rb') as f:
+                while True:
+                    chunk = f.read(1 << 22)
+                    if not chunk:
+                        break
+                    conn.send(chunk)
+            resp = conn.getresponse()
+            body = resp.read()
+            if resp.status == 201:
+                return json.loads(body)
+            if resp.status < 500 and resp.status != 422:
+                raise SystemExit('store: upload of %s -> %d %s' % (name, resp.status, body[:300]))
+            if resp.status == 422:
+                # A failed earlier attempt can leave an asset with this name behind.
+                _, rel = request('GET', '%s/repos/%s/releases/%d' % (API, REPO, release_id))
+                for x in rel['assets']:
+                    if x['name'] == name:
+                        request('DELETE', '%s/repos/%s/releases/assets/%d' % (API, REPO, x['id']))
+        except (OSError, http.client.HTTPException) as e:
+            if attempt == 4:
+                raise SystemExit('store: upload of %s failed: %s' % (name, e))
+        finally:
+            conn.close()
+        time.sleep(10 * (attempt + 1))
+    raise SystemExit('store: upload of %s failed' % name)
+
+
+def create_draft(tag, title, notes):
+    _, rel = request('POST', '%s/repos/%s/releases' % (API, REPO), {
+        'tag_name': tag, 'name': title, 'body': notes, 'draft': True, 'prerelease': True})
+    return rel
+
+
+def stage_notes(frag):
+    src = frag.get('sources') or {}
+    rev = ('%s @ %s' % (src.get('url'), src.get('commit'))) if src.get('commit') else 'see manifest fragment'
+    return '\n'.join([
+        'Stage `%s` of upstream prepare.py, mode `%s`.' % (frag['name'], frag['mode']),
+        '',
+        '- cache key: `%s`' % frag['cache_key'],
+        '- package id: `%s`' % frag['package_id'],
+        '- source: %s' % rev,
+        '- MSVC %s, SDK %s' % (frag['toolchain'].get('vc_tools_version'), frag['toolchain'].get('windows_sdk')),
+        '- built by run %s' % frag['built'].get('run_id'),
+        '',
+        'Unpack into `C:\\TBuild\\Libraries\\win64`. Draft package (Phase 1); not for general use yet.',
+    ])
+
+
+def cmd_publish(a):
+    with open(a.store, encoding='utf-8') as f:
+        stored = {r['tag'] for r in json.load(f)['releases']}
+    frags = sorted(glob.glob(os.path.join(a.dir, '**', '*.json'), recursive=True))
+    created = skipped = 0
+    for fp in frags:
+        with open(fp, encoding='utf-8') as f:
+            frag = json.load(f)
+        if frag.get('schema') != 1 or 'tag' not in frag:
+            continue
+        if frag['tag'] in stored:
+            skipped += 1
+            print('store: %s exists, not replaced' % frag['tag'])
+            continue
+        rel = create_draft(frag['tag'], '%s %s' % (frag['name'], frag['package_id'][:12]), stage_notes(frag))
+        folder = os.path.dirname(fp)
+        for asset in frag['assets']:
+            upload_asset(rel['id'], os.path.join(folder, asset['name']))
+        upload_asset(rel['id'], fp)
+        created += 1
+        print('store: drafted %s' % frag['tag'], flush=True)
+    print('store: %d drafted, %d already stored' % (created, skipped))
+
+
+def cmd_profile(a):
+    with open(a.store, encoding='utf-8') as f:
+        rels = {r['tag']: r for r in json.load(f)['releases']}
+    old = rels.get(a.tag)
+    if old:
+        if not old['draft']:
+            raise SystemExit('store: %s is already published' % a.tag)
+        request('DELETE', '%s/repos/%s/releases/%d' % (API, REPO, old['id']), ok=(204, 404))
+    with open(a.notes, encoding='utf-8') as f:
+        notes = f.read()
+    rel = create_draft(a.tag, a.title, notes)
+    for p in a.files:
+        upload_asset(rel['id'], p)
+    print('store: drafted %s' % a.tag)
+
+
+def main():
+    if not TOKEN or not REPO:
+        raise SystemExit('store: GITHUB_TOKEN and GITHUB_REPOSITORY are required')
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    i = sub.add_parser('index'); i.add_argument('--out', required=True)
+    f = sub.add_parser('fetch'); f.add_argument('--store', required=True); f.add_argument('--plan', required=True)
+    f.add_argument('--stages', nargs='+', required=True); f.add_argument('--out', required=True)
+    f.add_argument('--fragments-only', action='store_true')
+    p = sub.add_parser('publish'); p.add_argument('--store', required=True); p.add_argument('--dir', required=True)
+    r = sub.add_parser('profile'); r.add_argument('--store', required=True); r.add_argument('--tag', required=True)
+    r.add_argument('--title', required=True); r.add_argument('--notes', required=True)
+    r.add_argument('--files', nargs='+', required=True)
+    a = ap.parse_args()
+    {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile}[a.cmd](a)
+
+
+if __name__ == '__main__':
+    main()

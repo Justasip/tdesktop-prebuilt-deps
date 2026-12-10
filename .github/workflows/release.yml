@@ -1,0 +1,395 @@
+# Plans, builds and stores upstream tdesktop's Windows x64 dependencies
+# (docs/PLAN.md §3). Phase 1: packages and the profile manifest go to DRAFT
+# releases only; validation and publishing are Phase 2.
+#
+#   index  -> plan (keys of the pinned prepare.py, package IDs vs the store)
+#          -> fetch (store packages needed as inputs)
+#          -> thirdparty -> base -> qt | media | misc | rust -> owt (media)
+#          -> publish (draft pkg/<stage>/<id12> releases, manifest, draft profile release)
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tdesktop_repo:
+        description: tdesktop repository URL
+        default: https://github.com/telegramdesktop/tdesktop.git
+      tdesktop_ref:
+        description: Branch, tag or commit ('HEAD' = the default branch, upstream's is 'dev')
+        default: HEAD
+      mode:
+        description: Build mode
+        type: choice
+        options: [full, skip-release]
+        default: full
+      force:
+        description: Stages or groups to rebuild even if stored ('all' for everything)
+        default: ''
+      publish:
+        description: Create draft store releases and the draft profile release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One run at a time touches the store.
+concurrency:
+  group: store
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      repo: ${{ steps.r.outputs.repo }}
+      sha: ${{ steps.r.outputs.sha }}
+      sdk: ${{ steps.r.outputs.sdk }}
+      mode: ${{ steps.r.outputs.mode }}
+      force: ${{ steps.r.outputs.force }}
+      publish: ${{ steps.r.outputs.publish }}
+    steps:
+      - id: r
+        env:
+          REPO: ${{ inputs.tdesktop_repo || 'https://github.com/telegramdesktop/tdesktop.git' }}
+          REF: ${{ inputs.tdesktop_ref || 'HEAD' }}
+          MODE: ${{ inputs.mode || 'full' }}
+          FORCE: ${{ inputs.force }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then sha="$REF"
+          elif [ "$REF" = HEAD ]; then sha="$(git ls-remote "$REPO" HEAD | cut -f1)"
+          else sha="$(git ls-remote "$REPO" "refs/heads/$REF" "refs/tags/$REF" | head -1 | cut -f1)"
+          fi
+          test -n "$sha"
+          slug="${REPO#https://github.com/}"; slug="${slug%.git}"
+          sdk="$(curl -fsSL "https://raw.githubusercontent.com/$slug/$sha/docs/building-win.md" | grep 'SDK version' | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/' | head -1)"
+          test -n "$sdk"
+          { echo "repo=$REPO"; echo "sha=$sha"; echo "sdk=$sdk"; echo "mode=$MODE"; echo "force=$FORCE"; echo "publish=$PUBLISH"; } | tee -a "$GITHUB_OUTPUT"
+
+  index:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # listing draft releases needs push access
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 -I tools/store.py index --out store.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: store-index
+          path: store.json
+          retention-days: 7
+
+  plan:
+    needs: [setup, index]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      any_build: ${{ steps.p.outputs.any_build }}
+      store_fetch: ${{ steps.p.outputs.store_fetch }}
+      build_thirdparty: ${{ steps.p.outputs.build_thirdparty }}
+      stages_thirdparty: ${{ steps.p.outputs.stages_thirdparty }}
+      build_base: ${{ steps.p.outputs.build_base }}
+      stages_base: ${{ steps.p.outputs.stages_base }}
+      restore_base: ${{ steps.p.outputs.restore_base }}
+      restore_groups_base: ${{ steps.p.outputs.restore_groups_base }}
+      build_qt: ${{ steps.p.outputs.build_qt }}
+      stages_qt: ${{ steps.p.outputs.stages_qt }}
+      restore_qt: ${{ steps.p.outputs.restore_qt }}
+      restore_groups_qt: ${{ steps.p.outputs.restore_groups_qt }}
+      build_media: ${{ steps.p.outputs.build_media }}
+      stages_media: ${{ steps.p.outputs.stages_media }}
+      restore_media: ${{ steps.p.outputs.restore_media }}
+      restore_groups_media: ${{ steps.p.outputs.restore_groups_media }}
+      build_misc: ${{ steps.p.outputs.build_misc }}
+      stages_misc: ${{ steps.p.outputs.stages_misc }}
+      restore_misc: ${{ steps.p.outputs.restore_misc }}
+      restore_groups_misc: ${{ steps.p.outputs.restore_groups_misc }}
+      build_rust: ${{ steps.p.outputs.build_rust }}
+      stages_rust: ${{ steps.p.outputs.stages_rust }}
+      restore_rust: ${{ steps.p.outputs.restore_rust }}
+      restore_groups_rust: ${{ steps.p.outputs.restore_groups_rust }}
+      build_owt: ${{ steps.p.outputs.build_owt }}
+      stages_owt: ${{ steps.p.outputs.stages_owt }}
+      restore_owt: ${{ steps.p.outputs.restore_owt }}
+      restore_groups_owt: ${{ steps.p.outputs.restore_groups_owt }}
+    env:
+      PLAN_DIR: ${{ github.workspace }}\plan
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: tooling
+      - name: C:\TBuild and tdesktop checkout
+        run: tooling\ci\build\Prepare-Runner.ps1 -SkipCleanup -TDesktopRepo '${{ needs.setup.outputs.repo }}' -TDesktopSha '${{ needs.setup.outputs.sha }}' -MetricsDir $env:PLAN_DIR
+      - uses: Eden-CI/msvc-dev-cmd@1bd71f95d6f3d1b2b3395b335cc63bcdc90cf223
+        with:
+          arch: x64
+          sdk: ${{ needs.setup.outputs.sdk }}
+          toolset: '14.44'
+      - name: Toolchain fingerprint
+        run: tooling\ci\build\Get-Toolchain.ps1 -Out "$env:PLAN_DIR\toolchain.json"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: store-index
+          path: ${{ env.PLAN_DIR }}
+      - name: Stage keys (upstream prepare.py, nothing built)
+        run: |
+          python tooling\tools\keycalc.py --prepare C:\TBuild\tdesktop\Telegram\build\prepare\prepare.py --mode '${{ needs.setup.outputs.mode }}' --out "$env:PLAN_DIR\keys.json"
+          if ($LASTEXITCODE) { throw 'keycalc failed' }
+      - name: Plan
+        id: p
+        env:
+          FORCE: ${{ needs.setup.outputs.force }}
+        run: |
+          python tooling\tools\plan.py --keys "$env:PLAN_DIR\keys.json" --graph tooling\graph\win64.json `
+            --toolchain "$env:PLAN_DIR\toolchain.json" --store "$env:PLAN_DIR\store.json" "--force=$env:FORCE" `
+            --out "$env:PLAN_DIR\plan.json" --github-output $env:GITHUB_OUTPUT --summary $env:GITHUB_STEP_SUMMARY
+          if ($LASTEXITCODE) { throw 'plan failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()   # keys.json helps diagnose a failed graph check
+        with:
+          name: plan
+          path: |
+            ${{ env.PLAN_DIR }}\plan.json
+            ${{ env.PLAN_DIR }}\keys.json
+            ${{ env.PLAN_DIR }}\toolchain.json
+            ${{ env.PLAN_DIR }}\runner.json
+          retention-days: 30
+
+  fetch:
+    needs: [plan]
+    if: needs.plan.outputs.store_fetch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # draft release assets need push access
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: plan
+          path: plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: store-index
+          path: plan
+      - run: python3 -I tools/store.py fetch --store plan/store.json --plan plan/plan.json --stages ${{ needs.plan.outputs.store_fetch }} --out store-pkgs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: store-pkgs
+          path: store-pkgs
+          compression-level: 0
+          retention-days: 1
+
+  thirdparty:
+    needs: [setup, plan]
+    if: needs.plan.outputs.build_thirdparty == 'true'
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: thirdparty
+      stages: ${{ needs.plan.outputs.stages_thirdparty }}
+      build_timeout: 120
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  base:
+    needs: [setup, plan, fetch, thirdparty]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.build_base == 'true' &&
+      needs.thirdparty.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.fetch.result)
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: base
+      stages: ${{ needs.plan.outputs.stages_base }}
+      restore: ${{ needs.plan.outputs.restore_base }}
+      restore_groups: ${{ needs.plan.outputs.restore_groups_base }}
+      restore_store: ${{ needs.fetch.result == 'success' }}
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  qt:
+    needs: [setup, plan, fetch, thirdparty, base]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.build_qt == 'true' &&
+      needs.thirdparty.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.fetch.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.base.result)
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: qt
+      stages: ${{ needs.plan.outputs.stages_qt }}
+      restore: ${{ needs.plan.outputs.restore_qt }}
+      restore_groups: ${{ needs.plan.outputs.restore_groups_qt }}
+      restore_store: ${{ needs.fetch.result == 'success' }}
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  media:
+    needs: [setup, plan, fetch, thirdparty, base]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.build_media == 'true' &&
+      needs.thirdparty.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.fetch.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.base.result)
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: media
+      stages: ${{ needs.plan.outputs.stages_media }}
+      restore: ${{ needs.plan.outputs.restore_media }}
+      restore_groups: ${{ needs.plan.outputs.restore_groups_media }}
+      restore_store: ${{ needs.fetch.result == 'success' }}
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  misc:
+    needs: [setup, plan, fetch, thirdparty, base]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.build_misc == 'true' &&
+      needs.thirdparty.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.fetch.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.base.result)
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: misc
+      stages: ${{ needs.plan.outputs.stages_misc }}
+      restore: ${{ needs.plan.outputs.restore_misc }}
+      restore_groups: ${{ needs.plan.outputs.restore_groups_misc }}
+      restore_store: ${{ needs.fetch.result == 'success' }}
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  rust:
+    needs: [setup, plan, fetch, thirdparty, base]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.build_rust == 'true' &&
+      needs.thirdparty.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.fetch.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.base.result)
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: rust
+      stages: ${{ needs.plan.outputs.stages_rust }}
+      restore: ${{ needs.plan.outputs.restore_rust }}
+      restore_groups: ${{ needs.plan.outputs.restore_groups_rust }}
+      restore_store: ${{ needs.fetch.result == 'success' }}
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  owt:
+    needs: [setup, plan, fetch, thirdparty, base, media]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.build_owt == 'true' &&
+      needs.thirdparty.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.fetch.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.base.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.media.result)
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/build.yml
+    with:
+      group: owt
+      stages: ${{ needs.plan.outputs.stages_owt }}
+      restore: ${{ needs.plan.outputs.restore_owt }}
+      restore_groups: ${{ needs.plan.outputs.restore_groups_owt }}
+      restore_store: ${{ needs.fetch.result == 'success' }}
+      mode: ${{ needs.setup.outputs.mode }}
+      tdesktop_repo: ${{ needs.setup.outputs.repo }}
+      tdesktop_sha: ${{ needs.setup.outputs.sha }}
+      sdk: ${{ needs.setup.outputs.sdk }}
+
+  publish:
+    needs: [setup, plan, fetch, thirdparty, base, qt, media, misc, rust, owt]
+    if: >-
+      !cancelled() && needs.setup.outputs.publish == 'true' && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # draft releases
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      MODE: ${{ needs.setup.outputs.mode }}
+      SHA: ${{ needs.setup.outputs.sha }}
+      REPO_URL: ${{ needs.setup.outputs.repo }}
+      # Store packages are content-addressed, so those of groups that succeeded
+      # are stored even when another group failed; the next run reuses them.
+      # The profile manifest needs every group.
+      COMPLETE: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: plan
+          path: plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: store-index
+          path: plan
+      - name: Download this run's packages
+        if: needs.plan.outputs.any_build == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true   # no pkg-* artifact when every building group failed
+        with:
+          pattern: pkg-*
+          path: pkgs
+      - name: Draft store releases
+        if: needs.plan.outputs.any_build == 'true' && hashFiles('pkgs/**') != ''
+        run: python3 -I tools/store.py publish --store plan/store.json --dir pkgs
+      - name: Fragments of stored packages
+        if: env.COMPLETE == 'true'
+        run: |
+          set -euo pipefail
+          stored="$(python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print(" ".join(s["name"] for s in p["stages"] if s["location"]=="Libraries" and not s["build"]))' plan/plan.json)"
+          mkdir -p frags
+          if [ -n "$stored" ]; then python3 -I tools/store.py fetch --fragments-only --store plan/store.json --plan plan/plan.json --stages $stored --out frags; fi
+      - name: Assemble and validate the manifest
+        if: env.COMPLETE == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --disable-pip-version-check 'jsonschema==4.23.0'
+          python3 tools/manifest.py assemble --plan plan/plan.json --toolchain plan/toolchain.json \
+            --repo "$REPO_URL" --commit "$SHA" --dirs pkgs frags --out manifest.json
+          python3 tools/manifest.py validate --schema schemas/manifest.schema.json manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: env.COMPLETE == 'true'
+        with:
+          name: manifest
+          path: |
+            manifest.json
+            manifest.json.sha256
+          retention-days: 90
+      - name: Draft profile release
+        if: env.COMPLETE == 'true'
+        run: |
+          set -euo pipefail
+          tag="win64/upstream/$MODE/${SHA:0:12}"
+          {
+            echo "Dependencies for tdesktop \`$SHA\` ($MODE), Windows x64, built in \`C:\\TBuild\`."
+            echo
+            echo "Draft (Phase 1): not validated by a tdesktop build yet. Stage packages are the \`pkg/...\` releases listed in manifest.json."
+          } > notes.md
+          python3 -I tools/store.py profile --store plan/store.json --tag "$tag" --title "win64 upstream $MODE ${SHA:0:12}" --notes notes.md --files manifest.json manifest.json.sha256

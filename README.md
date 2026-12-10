@@ -7,7 +7,7 @@ developers and forks stop recompiling the same dependencies, especially after
 upstream bumps its patched Qt.
 
 **Status:** Phase 0 feasibility testing is complete (go for Debug and
-Debug + Release on free runners; see [docs/PHASE0.md](docs/PHASE0.md)). The packages are upstream-compatible
+Debug + Release on free runners; see [docs/PHASE0.md](docs/PHASE0.md)). Phase 1 is complete: a full dependency build runs in about 2 h 10 min and is stored as draft releases, and unchanged stages are never rebuilt; see [docs/PHASE1.md](docs/PHASE1.md). The packages are upstream-compatible
 (upstream's patched static Qt and `/MT` runtime, reusable by the unmodified
 `prepare.py`). See [docs/PLAN.md](docs/PLAN.md) for the feasibility
 study, architecture, blockers and phased implementation plan. Nothing is

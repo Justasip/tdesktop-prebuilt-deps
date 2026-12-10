@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Justasip/tdesktop-prebuilt-deps/schemas/manifest.schema.json",
+  "title": "tdesktop-prebuilt-deps profile manifest",
+  "type": "object",
+  "required": ["schema", "profile", "target", "mode", "tdesktop", "build_root", "toolchain", "stages"],
+  "properties": {
+    "schema": { "const": 1 },
+    "profile": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+    "target": { "const": "win64" },
+    "mode": { "enum": ["full", "skip-release"] },
+    "generated": { "type": "string" },
+    "run": { "type": "object" },
+    "tdesktop": {
+      "type": "object",
+      "required": ["repo", "commit", "prepare_py_sha256", "qt_version"],
+      "properties": {
+        "repo": { "type": "string" },
+        "commit": { "$ref": "#/$defs/sha1" },
+        "prepare_py_sha256": { "$ref": "#/$defs/sha256" },
+        "qt_version": { "type": "string" }
+      }
+    },
+    "build_root": { "const": "C:\\TBuild" },
+    "toolchain": { "$ref": "#/$defs/toolchain" },
+    "toolchain_fingerprint": { "type": "object" },
+    "thirdparty": {
+      "type": "array",
+      "description": "ThirdParty stages are tools, rebuilt by each consumer; listed for their keys only.",
+      "items": {
+        "type": "object", "required": ["name", "cache_key"],
+        "properties": { "name": { "type": "string" }, "cache_key": { "$ref": "#/$defs/sha1" } }
+      }
+    },
+    "stages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/stage" } }
+  },
+  "$defs": {
+    "sha1": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "toolchain": {
+      "type": "object",
+      "required": ["vc_tools_version", "windows_sdk", "cmake", "python"],
+      "properties": {
+        "vc_tools_version": { "type": "string", "pattern": "^14\\.44\\." },
+        "windows_sdk": { "type": "string" },
+        "cmake": { "type": "string" },
+        "python": { "type": "string" },
+        "cl_version": { "type": "string" },
+        "runner_image": { "type": "string" }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "required": ["name", "size", "sha256"],
+      "properties": {
+        "name": { "type": "string" },
+        "size": { "type": "integer", "minimum": 1, "maximum": 2040109465 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": ["schema", "name", "location", "mode", "cache_key", "version", "package_id", "tag",
+                   "inputs", "tools", "toolchain", "sources", "depends", "commands", "pruned",
+                   "contents", "archive", "assets", "built"],
+      "properties": {
+        "schema": { "const": 1 },
+        "name": { "type": "string" },
+        "location": { "const": "Libraries" },
+        "group": { "type": "string" },
+        "mode": { "enum": ["full", "skip-release"] },
+        "cache_key": { "$ref": "#/$defs/sha1" },
+        "version": { "type": "string" },
+        "package_id": { "$ref": "#/$defs/sha256" },
+        "tag": { "type": "string", "pattern": "^pkg/[A-Za-z0-9_.\\-]+/[0-9a-f]{12}$" },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["name", "package_id"],
+            "properties": { "name": { "type": "string" }, "package_id": { "$ref": "#/$defs/sha256" } }
+          }
+        },
+        "tools": { "type": "array", "items": { "type": "string" } },
+        "toolchain": { "$ref": "#/$defs/toolchain" },
+        "sources": { "type": "object" },
+        "depends": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["pattern", "files"],
+            "properties": {
+              "pattern": { "type": "string" },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object", "required": ["path", "sha256"],
+                  "properties": { "path": { "type": "string" }, "sha256": { "$ref": "#/$defs/sha256" } }
+                }
+              }
+            }
+          }
+        },
+        "commands": { "type": "string", "minLength": 1 },
+        "pruned": { "type": "boolean" },
+        "prune_args": { "type": "array", "items": { "type": "string" } },
+        "contents": {
+          "type": "object", "required": ["top", "files", "unpacked_size"],
+          "properties": {
+            "top": { "type": "array", "items": { "type": "string" } },
+            "local_files": { "type": "integer", "minimum": 0 },
+            "files": { "type": "integer", "minimum": 1 },
+            "unpacked_size": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "archive": {
+          "type": "object", "required": ["name", "format", "size", "sha256"],
+          "properties": {
+            "name": { "type": "string" },
+            "format": { "const": "tar.zst" },
+            "size": { "type": "integer", "minimum": 1 },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        "assets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/asset" } },
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "built": { "type": "object" }
+      }
+    }
+  }
+}
