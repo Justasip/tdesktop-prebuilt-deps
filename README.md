@@ -45,3 +45,9 @@ download against the profile manifest, and runs nothing it downloads.
 | [LICENSES.md](LICENSES.md) | Licences of the packages, corresponding source, patents |
 | [SECURITY.md](SECURITY.md) | Reporting problems; what is verified and what is not |
 | [BUILDING.md](BUILDING.md) | How the pipeline builds, how to run it, forks |
+
+## Licence
+
+This repository's code is under the [MIT licence](LICENSE). The packages are
+builds of third-party projects under their own licences: see
+[LICENSES.md](LICENSES.md).

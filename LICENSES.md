@@ -1,7 +1,9 @@
 # Licences
 
-The **packages** this repository publishes are builds of third-party
-projects, each under its own licence. This page says what they are, where the
+This repository's own code (workflows, tools, installer, docs) is under the
+MIT licence in [LICENSE](LICENSE). The **packages** it publishes are builds of
+third-party projects, each under its own licence, which the MIT licence does
+not change. This page says what they are, where the
 corresponding source is, and what that means for you.
 
 ## Copyleft parts
