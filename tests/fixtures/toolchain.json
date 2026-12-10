@@ -1,0 +1,10 @@
+{
+  "vc_tools_version": "14.44.35207",
+  "windows_sdk": "10.0.26100.0",
+  "cmake": "cmake version 4.5.0",
+  "python": "Python 3.12.10",
+  "cl_version": "Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35230 for x64",
+  "git": "git version 2.56.1.windows.1",
+  "vs_install_dir": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\",
+  "runner_image": "win25-vs2026/20261129.326.1"
+}

@@ -1,0 +1,44 @@
+# Every six hours: has upstream changed anything the stage keys depend on
+# (Telegram/build/prepare/ or the SDK version)? If so, dispatch release.yml
+# for that exact commit. tools/detect.py has the rules.
+name: Detect
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: tdesktop branch, tag or commit to check
+        default: HEAD
+      dry_run:
+        description: Decide only, do not dispatch
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: detect
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write   # list release runs, dispatch release.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -I tools/detect.py --ref "$REF" --mode full --dispatch-ref "$GITHUB_REF_NAME" \
+            $([ "$DRY_RUN" = true ] && echo --dry-run) \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref || 'HEAD' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}

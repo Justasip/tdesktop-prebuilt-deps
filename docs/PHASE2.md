@@ -9,8 +9,8 @@ is in place.
 | 1 | Installer `installer/Install-TDesktopDeps.ps1` | done (§1) |
 | 2 | Validation `validate.yml` | done, passes (§2, §4) |
 | 3 | Publishing a validated profile (`finalize`) | implemented, off by default (§3) |
-| 4 | `detect.yml` (cron every 6 h) | open |
-| 5 | Licences and source bundles (B3) | open; gates the first public release |
+| 4 | `detect.yml` (cron every 6 h) | done (§3.1) |
+| 5 | Licences and source bundles (B3) | implemented, policy under review; gates the first public release (§3.2) |
 | 6 | Attestations and SBOM | open |
 | 7 | `gc.yml` | open |
 | 8 | `INSTALL.md`, `BUILDING.md`, `SECURITY.md`, `LICENSES.md` | open |
@@ -92,6 +92,70 @@ the licence work (item 5) is done: the repository is public, and binaries
 with GPL-3.0 parts (tinyasr and tinylid in `tdesktop_rust`) and LGPL parts may
 not be distributed without their corresponding source.
 
+### 3.1 Detecting upstream changes (`detect.yml`)
+
+Every six hours `tools/detect.py` fingerprints upstream's head: the git tree
+hash of `Telegram/build/prepare/` (prepare.py, the modules it imports and
+`breakpad/CMakeLists.txt`; the patches and Qt Windows 7 revisions are pinned
+inside prepare.py) plus the SDK version in `docs/building-win.md`. It reads
+them from a blobless shallow fetch, which takes about a second.
+
+The baseline is the newest `release.yml` run for an exact commit, recognised by
+its title `Release <sha40> (<mode>)` (release.yml's `run-name`). If the
+fingerprint differs, detect dispatches release.yml for that commit. It waits
+while a release run is queued or running, and it does not retry a failed run:
+it reports it in the summary. Manual runs with a branch name (`HEAD`) are not a
+baseline, so the first scheduled check after one dispatches once more; that run
+finds everything stored.
+
+Not covered: runner image updates that change the MSVC minor version. They
+change every package ID and are picked up by the next dispatched run.
+
+### 3.2 Licences and corresponding source (B3)
+
+`sources.yml` (called by release.yml after `publish`, or run by hand for a
+profile) runs `tools/sources.py` on Linux for every stage whose store release
+has no licence report yet. The inputs are what the manifest records: the
+repository, commit and submodules of each stage, and the commands prepare.py
+ran. For each stage it attaches three files to the stage's store release:
+
+| File | Contents |
+|---|---|
+| `<stage>-<id12>-src.tar.zst` | The sources at the recorded commit, with the submodules the build initialised and prepare.py's sparse cone; `_build/BUILD.txt` (revisions, cache key, package ID, commands), the patch files the stage names (checked against the hashes in the manifest), and for `tdesktop_rust` the generated crate, `cargo vendor` of every locked crate (including the wallet-engine bindgen tool) and `rust-src` of the pinned toolchain, since std is compiled in with build-std. Sources are pristine: the commands apply the patches, as in the build. Split like packages above 1.9 GiB. |
+| `<stage>-<id12>-NOTICES.txt` | The licence texts found (repository and submodule roots, `LICENSES/` folders, vendored crates), with duplicates folded |
+| `<stage>-<id12>-licenses.json` | Declared licence, detected licences per file, crate licences, errors and warnings; uploaded last, so it marks the stage's sources complete |
+
+The profile release gets `THIRD_PARTY_NOTICES.txt`, all stages' notices in one
+file.
+
+`licenses/policy.json` declares each stage's licence as an SPDX expression and
+lists the licences that may be redistributed. A stage fails if it is missing
+from the policy, if its declared licence is not allowed, if it has no licence
+file and no recorded reason, or if a vendored crate's licence is not allowed.
+What the scanner detects is reported next to what is declared; differences are
+warnings for review. `store.py finalize` refuses to publish a profile unless
+every stage has a licence report without errors, and release.yml runs
+`finalize` only after `sources` succeeds.
+
+Findings so far:
+
+- **tinylid** at the pinned commit (`dc720ee`) has no licence file and no
+  `license` field. Upstream added a GPL-3.0-or-later `LICENSE` later
+  (`64739ce`, 2026-12-09). The policy declares GPL-3.0-or-later and the bundle
+  carries that later licence text (`license_from`).
+- A scan of all 33 stages of tdesktop 0daf093773c0 passes the policy (bundles
+  total about 400 MiB; libjxl 111, qt 60, openh264 57, openssl3 43). The 270
+  vendored crates are permissive (MIT, Apache-2.0, BSD, Unicode-3.0, ISC,
+  Unlicense) or MPL-2.0 (uniffi, unicode-linebreak).
+- Open review items, which keep `finalize` blocked until a maintainer clears
+  them in the policy: tinylid's late licence; no licence statement in
+  desktop-app/patches, tg_angle (ANGLE's BSD-3-Clause text is taken from
+  ANGLE) and qt6_windows7_patches, whose patch 0004 brings an ANGLE backend
+  from Krita; and, as notes, which third_party code libavif, libjxl and Qt
+  build in.
+- The Windows runners check out with `core.autocrlf=true`, so the build hashed
+  CRLF patch files; the patch check accepts either line ending.
+
 ## 4. Results
 
 Profile `win64/upstream/full/0daf093773c0` (tdesktop `0daf093773c0`,
@@ -145,9 +209,11 @@ The last three were found by an automated review of the Phase 1 pull request.
 
 ## 6. Open points
 
-- **Disk on C:** 5.8–5.9 GB left after a Debug build of tdesktop. If upstream
-  grows, validation can run out of space; options are more cleanup or moving
-  the tdesktop build tree (`out`) to D: (only `C:\TBuild\Libraries` and the
-  tdesktop sources must stay on C:).
+- **Disk on C:** 5.8–5.9 GB were left after a Debug build of tdesktop.
+  Validation now builds in `D:\tdesktop-out` through a junction at
+  `C:\TBuild\tdesktop\out` (only `C:\TBuild\Libraries` and the tdesktop
+  sources must stay on C:). Validation run 48506401609 with this layout passed
+  (Debug build 1:09:12) and left **29.3 GB free on C:** instead of 5.9 GB.
 - Release build of tdesktop (weekly or on demand) and starting the binary.
-- Items 4–8 above.
+- Items 6–8 above. The licence policy (item 5) needs a human review of the
+  stages listed in §3.2 before `finalize` is turned on.

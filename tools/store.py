@@ -179,6 +179,8 @@ def cmd_fetch_profile(a):
         raise SystemExit('store: manifest.json does not match its .sha256')
     with open(mpath, encoding='utf-8') as f:
         manifest = json.load(f)
+    if a.manifest_only:
+        return
     for st in manifest['stages']:
         rel = store.get(st['tag'])
         if not rel:
@@ -309,6 +311,10 @@ def cmd_finalize(a):
     download_asset(asset['id'], mpath)
     with open(mpath, encoding='utf-8') as f:
         manifest = json.load(f)
+    bad = licence_gate(live, manifest, a.work)
+    if bad:
+        raise SystemExit('store: not publishing %s, licence compliance (PLAN B3) is incomplete:\n  %s'
+                         % (a.tag, '\n  '.join(bad)))
     published = 0
     for st in manifest['stages']:
         rel = live.get(st['tag'])
@@ -326,6 +332,99 @@ def cmd_finalize(a):
         request('PATCH', '%s/repos/%s/releases/%d' % (API, REPO, prof['id']),
                 {'draft': False, 'prerelease': False, 'make_latest': 'true', 'body': notes})
     print('store: published %d store releases and %s' % (published, a.tag))
+
+
+def licence_asset(st):
+    return '%s-%s-licenses.json' % (st['name'], st['package_id'][:12])
+
+
+def load_manifest(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def cmd_licence_status(a):
+    """Stages whose store release has no licence report yet (the report is
+    uploaded after the source archive and notices, so it marks them complete)."""
+    live = {r['tag_name']: r for r in list_releases()}
+    missing = []
+    for st in load_manifest(a.manifest)['stages']:
+        rel = live.get(st['tag'])
+        names = {x['name'] for x in (rel or {}).get('assets', []) if x.get('state', 'uploaded') == 'uploaded'}
+        if licence_asset(st) not in names:
+            missing.append(st['name'])
+    print('store: %d stage(s) without sources: %s' % (len(missing), ' '.join(missing) or '-'))
+    if a.github_output:
+        with open(a.github_output, 'a', encoding='utf-8') as f:
+            f.write('missing=%s\n' % ' '.join(missing))
+
+
+def replace_assets(rel, paths):
+    """Uploads paths to rel, replacing assets of the same name."""
+    have = {x['name']: x for x in rel['assets']}
+    for p in paths:
+        old = have.get(os.path.basename(p))
+        if old:
+            request('DELETE', '%s/repos/%s/releases/assets/%d' % (API, REPO, old['id']), ok=(204, 404))
+        upload_asset(rel['id'], p)
+
+
+def cmd_attach_sources(a):
+    """Uploads each stage's source archive (or its parts), then its notices,
+    then its licence report, which marks the stage's sources complete."""
+    live = {r['tag_name']: r for r in list_releases()}
+    n = 0
+    for st in load_manifest(a.manifest)['stages']:
+        base = os.path.join(a.dir, '%s-%s' % (st['name'], st['package_id'][:12]))
+        report = base + '-licenses.json'
+        if not os.path.exists(report):
+            continue
+        rel = live.get(st['tag'])
+        if not rel:
+            raise SystemExit('store: %s is missing' % st['tag'])
+        archives = sorted(glob.glob(glob.escape(base) + '-src.tar.zst*'))
+        replace_assets(rel, archives + [base + '-NOTICES.txt', report])
+        n += 1
+        print('store: sources of %s attached' % st['tag'], flush=True)
+    print('store: %d stage(s) updated' % n)
+
+
+def cmd_fetch_licences(a):
+    live = {r['tag_name']: r for r in list_releases()}
+    os.makedirs(a.out, exist_ok=True)
+    for st in load_manifest(a.manifest)['stages']:
+        names = {x['name']: x for x in live.get(st['tag'], {}).get('assets', [])}
+        for name in (licence_asset(st), licence_asset(st).replace('-licenses.json', '-NOTICES.txt')):
+            if name not in names:
+                raise SystemExit('store: %s has no %s' % (st['tag'], name))
+            download_asset(names[name]['id'], os.path.join(a.out, name))
+
+
+def cmd_attach(a):
+    rel = next((r for r in list_releases() if r['tag_name'] == a.tag), None)
+    if not rel:
+        raise SystemExit('store: %s does not exist' % a.tag)
+    replace_assets(rel, a.files)
+    print('store: attached %d file(s) to %s' % (len(a.files), a.tag))
+
+
+def licence_gate(live, manifest, work):
+    """Every stage needs a licence report without errors (PLAN B3)."""
+    bad = []
+    for st in manifest['stages']:
+        rel = live.get(st['tag']) or {}
+        asset = next((x for x in rel.get('assets', []) if x['name'] == licence_asset(st)), None)
+        if not asset:
+            bad.append('%s: no source archive and licence report' % st['name'])
+            continue
+        path = os.path.join(work, licence_asset(st))
+        download_asset(asset['id'], path)
+        rep = load_manifest(path)
+        if rep.get('errors'):
+            bad.append('%s: %s' % (st['name'], '; '.join(rep['errors'])))
+        if rep.get('reviews'):
+            bad.append('%s: open review: %s' % (st['name'], '; '.join(rep['reviews'])))
+    return bad
 
 
 def cmd_profile(a):
@@ -363,8 +462,19 @@ def main():
     r = sub.add_parser('profile'); r.add_argument('--store', required=True); r.add_argument('--tag', required=True)
     r.add_argument('--title', required=True); r.add_argument('--notes', required=True)
     r.add_argument('--files', nargs='+', required=True)
+    ls = sub.add_parser('licence-status'); ls.add_argument('--manifest', required=True)
+    ls.add_argument('--github-output')
+    at = sub.add_parser('attach-sources'); at.add_argument('--manifest', required=True)
+    at.add_argument('--dir', required=True)
+    fl = sub.add_parser('fetch-licences'); fl.add_argument('--manifest', required=True)
+    fl.add_argument('--out', required=True)
+    ax = sub.add_parser('attach'); ax.add_argument('--tag', required=True)
+    ax.add_argument('--files', nargs='+', required=True)
+    fp.add_argument('--manifest-only', action='store_true')
     a = ap.parse_args()
-    {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile,
+    {'licence-status': cmd_licence_status, 'attach-sources': cmd_attach_sources,
+     'fetch-licences': cmd_fetch_licences, 'attach': cmd_attach,
+     'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile,
      'fetch-profile': cmd_fetch_profile, 'finalize': cmd_finalize}[a.cmd](a)
 
 
