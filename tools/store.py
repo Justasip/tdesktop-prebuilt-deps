@@ -17,6 +17,7 @@ Uses GITHUB_TOKEN (or GH_TOKEN), GITHUB_REPOSITORY and GITHUB_API_URL.
 """
 import argparse
 import glob
+import hashlib
 import http.client
 import json
 import os
@@ -62,6 +63,14 @@ def request(method, url, data=None, headers=None, ok=(200, 201, 204), retries=4)
                 time.sleep(5 * (attempt + 1))
                 continue
             raise SystemExit('store: %s %s failed: %s' % (method, url, e))
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 22), b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def list_releases():
@@ -137,6 +146,41 @@ def cmd_fetch(a):
             if os.path.getsize(dest) != asset['size']:
                 raise SystemExit('store: size mismatch for %s' % asset['name'])
         print('store: fetched %s' % tag, flush=True)
+
+
+def cmd_fetch_profile(a):
+    """Profile manifest plus every package asset it lists, checked against the
+    manifest (validation installs from this directory with -Offline)."""
+    with open(a.store, encoding='utf-8') as f:
+        store = {r['tag']: r for r in json.load(f)['releases']}
+    prof = store.get(a.tag)
+    if not prof:
+        raise SystemExit('store: profile %s is not in the store' % a.tag)
+    os.makedirs(a.out, exist_ok=True)
+    for asset in prof['assets']:
+        if asset['name'] in ('manifest.json', 'manifest.json.sha256'):
+            download_asset(asset['id'], os.path.join(a.out, asset['name']))
+    mpath = os.path.join(a.out, 'manifest.json')
+    with open(mpath + '.sha256', encoding='utf-8') as f:
+        want = f.read().split()[0].lower()
+    if sha256_file(mpath) != want:
+        raise SystemExit('store: manifest.json does not match its .sha256')
+    with open(mpath, encoding='utf-8') as f:
+        manifest = json.load(f)
+    for st in manifest['stages']:
+        rel = store.get(st['tag'])
+        if not rel:
+            raise SystemExit('store: %s is not in the store' % st['tag'])
+        by_name = {x['name']: x for x in rel['assets']}
+        for asset in st['assets']:
+            src = by_name.get(asset['name'])
+            if not src:
+                raise SystemExit('store: %s has no asset %s' % (st['tag'], asset['name']))
+            dest = os.path.join(a.out, asset['name'])
+            download_asset(src['id'], dest)
+            if os.path.getsize(dest) != asset['size'] or sha256_file(dest) != asset['sha256']:
+                raise SystemExit('store: %s does not match the manifest' % asset['name'])
+        print('store: fetched %s' % st['tag'], flush=True)
 
 
 def upload_asset(release_id, path, name=None):
@@ -254,11 +298,14 @@ def main():
     f.add_argument('--stages', nargs='+', required=True); f.add_argument('--out', required=True)
     f.add_argument('--fragments-only', action='store_true')
     p = sub.add_parser('publish'); p.add_argument('--store', required=True); p.add_argument('--dir', required=True)
+    fp = sub.add_parser('fetch-profile'); fp.add_argument('--store', required=True)
+    fp.add_argument('--tag', required=True); fp.add_argument('--out', required=True)
     r = sub.add_parser('profile'); r.add_argument('--store', required=True); r.add_argument('--tag', required=True)
     r.add_argument('--title', required=True); r.add_argument('--notes', required=True)
     r.add_argument('--files', nargs='+', required=True)
     a = ap.parse_args()
-    {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile}[a.cmd](a)
+    {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile,
+     'fetch-profile': cmd_fetch_profile}[a.cmd](a)
 
 
 if __name__ == '__main__':
