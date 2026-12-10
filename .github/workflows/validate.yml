@@ -154,7 +154,10 @@ jobs:
         shell: cmd
         run: |
           cd /d C:\TBuild\tdesktop\Telegram
-          cmake --build ..\out --config Debug --parallel
+          rem Two compiler processes at a time: with one per core (4) the largest
+          rem translation units (gen\scheme.h, emoji resources) exhaust the
+          rem runner's 16 GB (C1060, compiler is out of heap space).
+          cmake --build ..\out --config Debug --parallel -- /p:CL_MPCount=2
 
       - name: Smoke test
         if: env.BUILD == 'true'
