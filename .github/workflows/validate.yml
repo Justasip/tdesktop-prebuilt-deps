@@ -5,11 +5,6 @@
 name: Validate
 
 on:
-  # Temporary for Phase 2 testing (workflow_dispatch needs the file on the
-  # default branch); removed before merging.
-  push:
-    branches: [phase2-installer-validation]
-    paths: ['.github/workflows/validate.yml', 'ci/validate/**', 'installer/**']
   workflow_dispatch:
     inputs:
       profile:
@@ -43,7 +38,7 @@ jobs:
       - name: Profile manifest and packages
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PROFILE: ${{ inputs.profile || 'win64/upstream/full/0daf093773c0' }}
+          PROFILE: ${{ inputs.profile }}
         run: |
           set -euo pipefail
           python3 -I tools/store.py index --out store.json
@@ -72,7 +67,7 @@ jobs:
       run:
         shell: pwsh
     env:
-      BUILD: ${{ github.event_name == 'push' || inputs.build }}
+      BUILD: ${{ inputs.build }}
       LOGS: ${{ github.workspace }}\validate-logs
       PKGS: ${{ github.workspace }}\pkgs
     steps:

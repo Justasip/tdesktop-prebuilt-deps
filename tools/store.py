@@ -232,6 +232,10 @@ def create_draft(tag, title, notes):
     return rel
 
 
+DRAFT_PKG_NOTE = 'Draft package: published once a profile using it passes validation.'
+PKG_NOTE = 'Install with installer/Install-TDesktopDeps.ps1 from a profile release rather than by hand.'
+
+
 def stage_notes(frag):
     src = frag.get('sources') or {}
     rev = ('%s @ %s' % (src.get('url'), src.get('commit'))) if src.get('commit') else 'see manifest fragment'
@@ -244,7 +248,7 @@ def stage_notes(frag):
         '- MSVC %s, SDK %s' % (frag['toolchain'].get('vc_tools_version'), frag['toolchain'].get('windows_sdk')),
         '- built by run %s' % frag['built'].get('run_id'),
         '',
-        'Unpack into `C:\\TBuild\\Libraries\\win64`. Draft package (Phase 1); not for general use yet.',
+        'Unpack into `C:\\TBuild\\Libraries\\win64`. ' + DRAFT_PKG_NOTE,
     ])
 
 
@@ -272,13 +276,49 @@ def cmd_publish(a):
     print('store: %d drafted, %d already stored' % (created, skipped))
 
 
+def cmd_finalize(a):
+    """Publishes a validated profile: first every store release its manifest
+    lists (still prereleases, so none becomes 'latest'), then the profile
+    release itself, marked latest. Uses the live release list, not an index."""
+    live = {r['tag_name']: r for r in list_releases()}
+    prof = live.get(a.tag)
+    if not prof:
+        raise SystemExit('store: profile %s does not exist' % a.tag)
+    asset = next((x for x in prof['assets'] if x['name'] == 'manifest.json'), None)
+    if not asset:
+        raise SystemExit('store: %s has no manifest.json' % a.tag)
+    os.makedirs(a.work, exist_ok=True)
+    mpath = os.path.join(a.work, 'manifest.json')
+    download_asset(asset['id'], mpath)
+    with open(mpath, encoding='utf-8') as f:
+        manifest = json.load(f)
+    published = 0
+    for st in manifest['stages']:
+        rel = live.get(st['tag'])
+        if not rel:
+            raise SystemExit('store: %s is missing' % st['tag'])
+        if rel['draft']:
+            body = (rel.get('body') or '').replace(DRAFT_PKG_NOTE, PKG_NOTE).replace(
+                'Draft package (Phase 1); not for general use yet.', PKG_NOTE)
+            request('PATCH', '%s/repos/%s/releases/%d' % (API, REPO, rel['id']),
+                    {'draft': False, 'prerelease': True, 'body': body})
+            published += 1
+    with open(a.notes, encoding='utf-8') as f:
+        notes = f.read()
+    if prof['draft'] or a.update_notes:
+        request('PATCH', '%s/repos/%s/releases/%d' % (API, REPO, prof['id']),
+                {'draft': False, 'prerelease': False, 'make_latest': 'true', 'body': notes})
+    print('store: published %d store releases and %s' % (published, a.tag))
+
+
 def cmd_profile(a):
     with open(a.store, encoding='utf-8') as f:
         rels = {r['tag']: r for r in json.load(f)['releases']}
     old = rels.get(a.tag)
     if old:
         if not old['draft']:
-            raise SystemExit('store: %s is already published' % a.tag)
+            print('store: %s is already published, not replaced' % a.tag)
+            sys.exit(3)
         request('DELETE', '%s/repos/%s/releases/%d' % (API, REPO, old['id']), ok=(204, 404))
     with open(a.notes, encoding='utf-8') as f:
         notes = f.read()
@@ -300,12 +340,15 @@ def main():
     p = sub.add_parser('publish'); p.add_argument('--store', required=True); p.add_argument('--dir', required=True)
     fp = sub.add_parser('fetch-profile'); fp.add_argument('--store', required=True)
     fp.add_argument('--tag', required=True); fp.add_argument('--out', required=True)
+    fz = sub.add_parser('finalize'); fz.add_argument('--tag', required=True)
+    fz.add_argument('--notes', required=True); fz.add_argument('--work', default='finalize')
+    fz.add_argument('--update-notes', action='store_true')
     r = sub.add_parser('profile'); r.add_argument('--store', required=True); r.add_argument('--tag', required=True)
     r.add_argument('--title', required=True); r.add_argument('--notes', required=True)
     r.add_argument('--files', nargs='+', required=True)
     a = ap.parse_args()
     {'index': cmd_index, 'fetch': cmd_fetch, 'publish': cmd_publish, 'profile': cmd_profile,
-     'fetch-profile': cmd_fetch_profile}[a.cmd](a)
+     'fetch-profile': cmd_fetch_profile, 'finalize': cmd_finalize}[a.cmd](a)
 
 
 if __name__ == '__main__':
