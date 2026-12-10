@@ -111,6 +111,26 @@ Qt 6.12.1), validation run 48466191142 in the repository's original instance.
 Free space on C: after the build: **5.8 GB** (D: 220 GB). This is the tightest
 margin seen so far (§6).
 
+### 4.1 Full build and validation in the recreated repository
+
+Release run 48476853497 (2026-12-10, tdesktop `0daf093773c0`, full mode,
+`finalize` off) built every stage from an empty store and validated the
+result, 3 h 29 min end to end:
+
+| Job | Time |
+|---|---|
+| plan; thirdparty; base | 1 min; 10 min; 39 min |
+| misc; rust; media; qt; owt (after media) | 16; 12; 32; 76; 42 min |
+| publish (33 draft store releases, draft profile) | 2 min |
+| validate | 1 h 20 min |
+
+All 33 package IDs equal those of the Phase 1 manifest built in the original
+instance, so the IDs carry over between repositories and runs. Validation gave
+the same results as above: install in 1:44, the second install changed
+nothing, **33/33 stages SKIPPING** (188 s), the Debug build succeeded in
+1:08:41, `Telegram.exe` 601.5 MiB with 40 imports from Windows only, and
+5.9 GB free on C:.
+
 ## 5. Issues found and fixed
 
 | Issue | Fix |
@@ -125,10 +145,9 @@ The last three were found by an automated review of the Phase 1 pull request.
 
 ## 6. Open points
 
-- **Disk on C:** 5.8 GB left after a Debug build of tdesktop. If upstream
+- **Disk on C:** 5.8–5.9 GB left after a Debug build of tdesktop. If upstream
   grows, validation can run out of space; options are more cleanup or moving
   the tdesktop build tree (`out`) to D: (only `C:\TBuild\Libraries` and the
   tdesktop sources must stay on C:).
 - Release build of tdesktop (weekly or on demand) and starting the binary.
 - Items 4–8 above.
-- First full build and validation in the recreated repository: pending.
