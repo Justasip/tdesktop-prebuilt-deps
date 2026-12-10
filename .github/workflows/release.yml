@@ -7,6 +7,8 @@
 #          -> thirdparty -> base -> qt | media | misc | rust -> owt (media)
 #          -> publish (draft pkg/<stage>/<id12> releases, manifest, draft profile release)
 name: Release
+# detect.py finds its baseline by this title: keep "Release <ref> (<mode>)".
+run-name: Release ${{ inputs.tdesktop_ref || 'HEAD' }} (${{ inputs.mode || 'full' }})
 
 on:
   workflow_dispatch:
