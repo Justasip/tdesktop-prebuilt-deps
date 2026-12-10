@@ -69,7 +69,8 @@ PowerShell 7 breaks stages that call Windows PowerShell's `Expand-Archive`
 All checks run before anything changes. If one fails, it lists every problem
 and stops with `N check(s) failed; nothing was changed.`
 
-1. Reads the profile manifest and verifies it against `manifest.json.sha256`.
+1. Reads the profile manifest and verifies it against `manifest.json.sha256`;
+   with `-VerifyAttestation`, also its signed build provenance (below).
 2. Checks Windows x64, the build root, MSVC (refuses a missing or older
    toolset; warns about a newer minor version), the Windows SDK, Git and
    Python, the `prepare.py` of your tdesktop checkout (it must be the one the
@@ -98,7 +99,25 @@ The installer runs nothing it downloads.
 | `-KeepDownloads` | Keep `win64.download` after installing |
 | `-Repository <owner/name>` | Where the packages are; defaults to this repository |
 | `-Token <token>` | For draft (unpublished) releases only; also read from `GITHUB_TOKEN` or `GH_TOKEN` |
+| `-VerifyAttestation` | Also verify that the manifest was built by this repository's release workflow (needs the GitHub CLI, logged in) |
 | `-WhatIf` | Run the checks and show what would happen |
+
+## Verifying provenance
+
+Package files, source archives and profile files carry GitHub artifact
+attestations. With the [GitHub CLI](https://cli.github.com) (`gh auth login`
+once):
+
+```powershell
+gh attestation verify manifest.json --repo Justasip/tdesktop-prebuilt-deps `
+  --signer-workflow Justasip/tdesktop-prebuilt-deps/.github/workflows/release.yml
+```
+
+The manifest pins the SHA-256 of every package part, so a verified manifest
+plus the installer's checksum checks covers every file; `-VerifyAttestation`
+runs exactly this check. Any single file (a package part, a source archive)
+can be checked the same way. The profile's software bill of materials is
+`sbom.spdx.json` on the profile release.
 
 ## Troubleshooting
 

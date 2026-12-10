@@ -34,6 +34,17 @@ version with a known vulnerability that upstream has already moved past.
 - **Complete corresponding source** is published next to every package
   (LICENSES.md), so a package can be compared with, or rebuilt from, the
   source it claims.
+- **Signed build provenance.** Every package file, source archive and profile
+  file built since attestations were added (docs/PHASE2.md, item 6) has a
+  GitHub artifact attestation (Sigstore-signed SLSA provenance) naming the
+  workflow, commit and run that produced it. Check one with
+  `gh attestation verify <file> --repo Justasip/tdesktop-prebuilt-deps`; the
+  installer does it for the manifest with `-VerifyAttestation`, and the
+  manifest pins every part by SHA-256.
+- **SBOM.** Each profile release carries `sbom.spdx.json` (SPDX 2.3): every
+  package with its source revision, archive checksum, declared licence and
+  inputs, and every vendored Rust crate. It is attested against the profile's
+  `manifest.json`.
 - Workflows pin every third-party action to a full commit SHA and use the
   least token permissions each job needs; only the jobs that write releases
   can write.
@@ -42,9 +53,13 @@ version with a known vulnerability that upstream has already moved past.
 
 - The manifest and its `.sha256` come from the same release, so they protect
   against corruption, not against someone who can change this repository's
-  releases. Signed build provenance (GitHub artifact attestations) and an SBOM
-  per profile are planned (docs/PHASE2.md, item 6); until then, trust in the
-  packages rests on trust in this repository and GitHub's runners.
+  releases; an attestation does. It proves which workflow run of this
+  repository built a file, not that the workflow or its inputs are free of
+  faults: trust still rests on this repository's workflows, upstream's
+  sources and GitHub's runners.
+- Packages built before attestations were added have none; a profile that
+  reuses them fails a per-file check for those files. The manifest of a newer
+  profile is attested and pins them by SHA-256.
 - Builds are not bit-for-bit reproducible: upstream fetches some sources by
   branch or tag, and timestamps differ. Package identity follows upstream's
   cache keys plus the toolchain (docs/PLAN.md, B6).

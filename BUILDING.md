@@ -19,9 +19,9 @@ release.yml:
 |---|---|
 | **plan** (Windows) | Checks out tdesktop at the commit, computes every stage's cache key with upstream's own `prepare.py` code without building (`tools/keycalc.py`), turns keys, inputs and the toolchain into package IDs, and compares them with the store (`tools/plan.py`). Only stages whose package is missing are built |
 | **build groups** (`build.yml`, Windows) | Restore the input packages a group needs, run upstream's `win.bat` for the group's stages, snapshot what each stage produced and pack it (`tools/snapshot.py`, `tools/package.py`). Groups follow `graph/win64.json` and run in parallel where the graph allows; Qt takes about 75 minutes, a full build from scratch about 2 h |
-| **publish** (Linux) | Uploads new packages as draft releases `pkg/<stage>/<id12>` (the manifest fragment last, which marks a package complete), assembles the profile manifest (`tools/manifest.py`) and drafts the profile release `win64/upstream/<mode>/<sha12>` with the installer |
+| **publish** (Linux) | Attests every new package file (build provenance), uploads new packages as draft releases `pkg/<stage>/<id12>` (the manifest fragment last, which marks a package complete), assembles the profile manifest (`tools/manifest.py`), attests it and drafts the profile release `win64/upstream/<mode>/<sha12>` with the installer |
 | **validate** | Installs the draft profile on a fresh runner, requires `win.bat` to skip every packaged stage, builds Telegram Desktop (Debug) and checks its imports |
-| **sources** (Linux) | Attaches complete corresponding source, notices and a licence report to every package (`tools/sources.py`, LICENSES.md) |
+| **sources** (Linux) | Attaches complete corresponding source, notices and a licence report to every package (`tools/sources.py`, LICENSES.md), attested; writes the profile's SPDX SBOM (`tools/sbom.py`), validates it with `spdx-tools` and attests it against the manifest |
 | **finalize** | Publishes the store releases (as prereleases) and the profile (as latest). Refuses unless every package has a clean licence report |
 
 Packages are content-addressed: a package ID depends only on the stage's
