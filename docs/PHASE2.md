@@ -13,7 +13,7 @@ is in place.
 | 5 | Licences and source bundles (B3) | implemented, policy under review; gates the first public release (§3.2) |
 | 6 | Attestations and SBOM | open |
 | 7 | `gc.yml` | open |
-| 8 | `INSTALL.md`, `BUILDING.md`, `SECURITY.md`, `LICENSES.md` | open |
+| 8 | `INSTALL.md`, `BUILDING.md`, `SECURITY.md`, `LICENSES.md` | done |
 
 ## 1. Installer
 
@@ -215,5 +215,5 @@ The last three were found by an automated review of the Phase 1 pull request.
   sources must stay on C:). Validation run 48506401609 with this layout passed
   (Debug build 1:09:12) and left **29.3 GB free on C:** instead of 5.9 GB.
 - Release build of tdesktop (weekly or on demand) and starting the binary.
-- Items 6–8 above. The licence policy (item 5) needs a human review of the
+- Items 6 and 7 above. The licence policy (item 5) needs a human review of the
   stages listed in §3.2 before `finalize` is turned on.

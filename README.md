@@ -12,10 +12,10 @@ upstream bumps its patched Qt.
   a full dependency build takes about 2 h 10 min on free runners, and stages
   whose inputs did not change are never rebuilt. See
   [docs/PHASE0.md](docs/PHASE0.md) and [docs/PHASE1.md](docs/PHASE1.md).
-- Phase 2 is in progress. The installer and the validation workflow work: on
-  a fresh runner, upstream's `prepare.py` skips every installed stage and
-  tdesktop builds against them. Publishing waits for licence compliance
-  (source bundles, notices). See [docs/PHASE2.md](docs/PHASE2.md).
+- Phase 2 is in progress. The installer, validation, upstream detection and
+  source bundles work; a full build in this repository was validated end to
+  end. Publishing waits for open licence questions (LICENSES.md). See
+  [docs/PHASE2.md](docs/PHASE2.md).
 
 The packages are upstream-compatible (upstream's patched static Qt and `/MT`
 runtime, reusable by the unmodified `prepare.py`). See
@@ -37,6 +37,17 @@ C:\TBuild\tdesktop\Telegram\build\prepare\win.bat   # every library stage report
 ```
 
 The installer checks everything before changing anything, verifies every
-download against the profile manifest, and runs nothing it downloads. See the
-comment block at the top of `installer/Install-TDesktopDeps.ps1` for all
-options.
+download against the profile manifest, and runs nothing it downloads.
+
+| Document | |
+|---|---|
+| [INSTALL.md](INSTALL.md) | Requirements, steps, options, troubleshooting |
+| [LICENSES.md](LICENSES.md) | Licences of the packages, corresponding source, patents |
+| [SECURITY.md](SECURITY.md) | Reporting problems; what is verified and what is not |
+| [BUILDING.md](BUILDING.md) | How the pipeline builds, how to run it, forks |
+
+## Licence
+
+This repository's code is under the [MIT licence](LICENSE). The packages are
+builds of third-party projects under their own licences: see
+[LICENSES.md](LICENSES.md).

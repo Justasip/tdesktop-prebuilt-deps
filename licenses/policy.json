@@ -65,7 +65,7 @@
   "ffmpeg": {
    "license": "LGPL-2.1-or-later",
    "also_present": ["GPL-2.0", "GPL-3.0", "LGPL-3.0"],
-   "note": "Configured without --enable-gpl, --enable-version3 and --enable-nonfree, so the build is LGPL-2.1-or-later; the GPL texts cover optional parts that are not built."
+   "note": "patches/build_ffmpeg_win.sh configures FFmpeg without --enable-gpl, --enable-version3 and --enable-nonfree (checked at patches e344ba2), so the build is LGPL-2.1-or-later; the GPL texts cover optional parts that are not built. It enables patent-encumbered decoders (H.264, HEVC, AAC, AC-3): see LICENSES.md."
   },
   "libheif": {
    "license": "LGPL-3.0-only",
@@ -78,7 +78,7 @@
   "qt6_windows7": {
    "license": "LGPL-3.0-only",
    "license_from": {"url": "https://github.com/qt/qtbase.git", "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634", "path": "LICENSES/LGPL-3.0-only.txt", "reason": "patches to Qt are distributed under Qt's LGPL-3.0 (the qtbase revision built here)"},
-   "review": "B3(c): no licence file in desktop-app/qt6_windows7_patches; patch 0004 brings an ANGLE backend from Krita (GPL-2.0-or-later in Krita?), which must be checked"
+   "review": "B3(c): no licence file in desktop-app/qt6_windows7_patches. The files the patches add carry Qt's licence headers and one KDE BSD-3-Clause module (checked at b62c36f, including patch 0004 from the Krita fork); confirmation requested from desktop-app"
   },
   "tg_angle": {
    "license": "BSD-3-Clause",
@@ -102,7 +102,7 @@
   "tinyasr": {"license": "GPL-3.0-or-later"},
   "tinylid": {
    "license": "GPL-3.0-or-later",
-   "license_from": {"url": "https://github.com/dkaraush/tinylid.git", "commit": "64739ceb84a49d2b57bf2b017ac5a70cb6659a4f", "path": "LICENSE", "reason": "the pinned revision has no licence; the author added GPL-3.0-or-later (LICENSE and Cargo.toml) in this later commit"},
+   "license_from": {"url": "https://github.com/dkaraush/tinylid.git", "commit": "64739ceb84a49d2b57bf2b017ac5a70cb6659a4f", "path": "LICENSE", "reason": "the pinned revision has no licence; the author added the GPL-3.0 LICENSE in 3aa39d3 (2026-12-07) and license = \"GPL-3.0-or-later\" in this commit"},
    "review": "the licence was added after the pinned revision: confirm with the author or wait for upstream to bump the pin"
   },
   "tmath": {"license": "MIT"},
