@@ -507,17 +507,23 @@ def evaluate(stage, policy, src_root, subdirs, build_dir, extra_files=()):
         rep['errors'].append('not in the licence policy')
         return rep, files
     rep['declared'] = entry['license']
+    rep['package_only'] = list(entry.get('package_only', []))
     rep['note'] = entry.get('note', '')
+    rep['evidence'] = list(entry.get('evidence', []))
     # Open review items do not fail the bundle, but store.py finalize will not
     # publish while any remains: a maintainer clears them in the policy.
     rep['reviews'] = [entry['review']] if entry.get('review') else []
     bad = [i for i in spdx_ids(entry['license']) if not allowed(i, allow)]
     if bad:
         rep['errors'].append('declared licence not allowed: ' + ', '.join(bad))
+    bad = [i for i in rep['package_only'] if not allowed(i, allow)]
+    if bad:
+        rep['errors'].append('package_only licence not allowed: ' + ', '.join(bad))
     if not files and not entry.get('no_license_file'):
         rep['errors'].append('no licence file found and no reason recorded (no_license_file)')
     declared = {re.sub(r'-(only|or-later)$', '', i) for i in spdx_ids(entry['license'])}
-    extra = [i for i in rep['detected'] if i not in declared and i not in entry.get('also_present', [])]
+    known = set(entry.get('also_present', [])) | set(rep['package_only'])
+    extra = [i for i in rep['detected'] if i not in declared and i not in known]
     if extra:
         rep['warnings'].append('detected but not declared: ' + ', '.join(extra))
     for c in crate_licenses(os.path.join(build_dir, 'vendor')):
@@ -539,8 +545,12 @@ def write_notices(path, stage, rep, files, roots):
         if src.get('url'):
             out.write('Source: %s @ %s\n' % (src['url'], src.get('commit')))
         out.write('Licence: %s\n' % rep.get('declared', 'UNKNOWN'))
+        if rep.get('package_only'):
+            out.write('Also in the package, not compiled in: %s\n' % ', '.join(rep['package_only']))
         if rep.get('note'):
             out.write('Note: %s\n' % rep['note'])
+        for e in rep.get('evidence', []):
+            out.write('Evidence (%s, %s): %s <%s>\n' % (e['kind'], e['scope'], e['finding'], e['url']))
         out.write('=' * 78 + '\n')
         for p in files:
             h = sha256_file(p)
@@ -603,6 +613,16 @@ def make_tar(work, names, out, mtime):
             die('archiving %s failed' % out)
 
 
+def license_from(entry):
+    """The policy's license_from: one {url, commit, path, reason} or a list."""
+    lf = (entry or {}).get('license_from') or []
+    return [lf] if isinstance(lf, dict) else list(lf)
+
+
+EVIDENCE_KINDS = ('explicit', 'inferred', 'provenance', 'build')
+EVIDENCE_SCOPES = ('source', 'package', 'binary')
+
+
 def bundle_stage(stage, by_name, policy, work, out_dir):
     name, id12 = stage['name'], stage['package_id'][:12]
     root = os.path.join(work, '%s-%s' % (name, id12))
@@ -617,8 +637,9 @@ def bundle_stage(stage, by_name, policy, work, out_dir):
     build_dir = os.path.join(root, '_build')
     os.makedirs(build_dir)
     extra, extra_files = [], []
-    lf = (policy['stages'].get(name) or {}).get('license_from')
-    if lf:   # licence text published by the project after the pinned revision
+    # Licence texts kept elsewhere: published after the pinned revision, or
+    # in the project the stage's code comes from.
+    for lf in license_from(policy['stages'].get(name)):
         dst = os.path.join(build_dir, 'license-from-upstream', os.path.basename(lf['path']))
         fetch_file(lf['url'], lf['commit'], lf['path'], dst)
         extra_files.append(dst)
@@ -673,9 +694,17 @@ def check_policy(manifest, policy):
         if e is None:
             errs.append('%s: not in the licence policy' % s['name'])
             continue
-        bad = [i for i in spdx_ids(e['license']) if not allowed(i, allow)]
+        bad = [i for i in spdx_ids(e['license']) + list(e.get('package_only', [])) if not allowed(i, allow)]
         if bad:
             errs.append('%s: declared licence not allowed: %s' % (s['name'], ', '.join(bad)))
+        for lf in license_from(e):
+            if not all(lf.get(k) for k in ('url', 'commit', 'path')):
+                errs.append('%s: license_from needs url, commit and path' % s['name'])
+        for ev in e.get('evidence', []):
+            if ev.get('kind') not in EVIDENCE_KINDS or ev.get('scope') not in EVIDENCE_SCOPES \
+                    or not ev.get('url') or not ev.get('finding'):
+                errs.append('%s: evidence needs url, finding, kind (%s) and scope (%s)'
+                            % (s['name'], '/'.join(EVIDENCE_KINDS), '/'.join(EVIDENCE_SCOPES)))
     names = {s['name'] for s in manifest['stages']}
     for n in policy['stages']:
         if n not in names:

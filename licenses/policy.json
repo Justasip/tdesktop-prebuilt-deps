@@ -1,5 +1,5 @@
 {
- "_comment": "Licence policy for tools/sources.py (docs/PLAN.md B3, docs/PHASE2.md §3.2). 'license' is the SPDX expression of what the package contains as built; 'also_present' lists licences found in the sources that are not part of the built package (tests, docs, unused parts) or are covered by the declared one; 'license_files' names files holding the licence when there is no licence file at a root; 'license_from' takes the licence text from another revision or project; 'no_license_file' records why there is none. Entries marked 'review' need a maintainer's confirmation before the first public release.",
+ "_comment": "Licence policy for tools/sources.py (docs/PLAN.md B3, docs/PHASE2.md §3.2). 'license' is the SPDX expression of what the package contains as built; 'also_present' lists licences found in the sources that are not part of the built package (tests, docs, unused parts) or are covered by the declared one; 'license_files' names files holding the licence when there is no licence file at a root; 'license_from' takes the licence text from another revision or project; 'no_license_file' records why there is none. Entries marked 'review' need a maintainer's confirmation before the first public release. Three scopes are kept apart: 'license' is what is compiled into the package's libraries; 'package_only' lists licences of files the package carries but does not compile in (headers, build files); 'also_present' covers what is only in the source archive. 'license_from' may be a list. 'evidence' records sources, each with 'kind' (explicit: a statement by the rights holder or project; inferred: a conclusion drawn from conduct or context; provenance: who wrote what, where it came from; build: checked in this build's packages or sources) and 'scope' (source, package or binary).",
  "allow": [
   "MIT", "Apache-2.0", "BSD-1-Clause", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "BSL-1.0",
   "IJG", "libpng-2.0", "Unicode-3.0", "Unlicense", "CC0-1.0", "OpenSSL", "MPL-2.0",
@@ -10,7 +10,21 @@
   "patches": {
    "license": "LicenseRef-patches",
    "no_license_file": "desktop-app/patches has no licence file. Each patch is a modification of the project it applies to and is distributed under that project's licence (Qt: LGPL-3.0-only; FFmpeg: LGPL-2.1-or-later; and so on); the build scripts are trivial.",
-   "review": "B3(c): ask desktop-app to add a licence statement."
+   "note": "Accepted by the maintainer on 2026-12-10 without an explicit licence: a decision on inferred licensing, not a permission found upstream. Telegram Desktop's developers apply these patches in the Telegram Desktop builds (GPL-3.0) they distribute, so each patch is conveyed under the licence of the project it modifies. A licence statement is still requested from desktop-app.",
+   "evidence": [
+    {
+     "kind": "provenance",
+     "scope": "source",
+     "url": "https://github.com/desktop-app/patches/issues/135",
+     "finding": "Authorship: ilya-fedin (2023-03-16, 2023-04-01) says most patches are by john-preston and some by himself; one change was submitted to Qt (Gerrit 343628) and stalled. No licence or redistribution statement."
+    },
+    {
+     "kind": "inferred",
+     "scope": "binary",
+     "url": "https://github.com/telegramdesktop/tdesktop",
+     "finding": "The patch authors distribute Telegram Desktop (GPL-3.0) built with these patches applied to LGPL/GPL projects (Qt, FFmpeg), which requires conveying the modifications under those licences."
+    }
+   ]
   },
   "lzma": {
    "license": "LicenseRef-public-domain",
@@ -38,17 +52,68 @@
    "note": "Built from source: Cisco's H.264 patent licence covers only Cisco's own binaries (docs/LICENSES.md)."
   },
   "libavif": {
-   "license": "BSD-2-Clause",
-   "also_present": ["Apache-2.0", "BSD-3-Clause", "IJG"],
-   "note": "libavif is BSD-2-Clause; the other licences belong to third_party and test data not built here.",
-   "review": "confirm which third_party code ends up in the static library"
+   "license": "BSD-2-Clause AND BSD-3-Clause",
+   "package_only": [
+    "IJG"
+   ],
+   "also_present": [
+    "Apache-2.0"
+   ],
+   "note": "Compiled: libavif (BSD-2-Clause; src/obu.c from dav1d, BSD-2-Clause) and its copy of libyuv's scaling code (third_party/libyuv, BSD-3-Clause, Google), which CMakeLists.txt compiles whenever libyuv is not enabled; prepare.py passes -DAVIF_LIBYUV=OFF. Release/avif.lib contains planar_functions.c, row_common.c, scale.c, scale_any.c and scale_common.c objects. Package only: third_party/iccjpeg/iccjpeg.h (IJG) among the kept headers; the apps that use it are not built.",
+   "evidence": [
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/AOMediaCodec/libavif/issues/316",
+     "finding": "joedrago (2020-09-18): the intent has always been the plain 2-Clause BSD licence; the 'All Rights Reserved' line matches libaom and is not an error."
+    },
+    {
+     "kind": "provenance",
+     "scope": "source",
+     "url": "https://github.com/AOMediaCodec/libavif/issues/709",
+     "finding": "Plan (2021) to copy libyuv's ScalePlane*() C implementation into libavif so avifImageScale() works without libyuv; closed 2023-09-08 via PR #1534."
+    },
+    {
+     "kind": "build",
+     "scope": "binary",
+     "url": "https://github.com/AOMediaCodec/libavif/blob/v1.4.2/CMakeLists.txt",
+     "finding": "if(NOT AVIF_LIBYUV_ENABLED) adds third_party/libyuv/source/*.c; the package's avif.lib members confirm it; libavif's LICENSE carries the libyuv BSD-3-Clause text."
+    }
+   ]
   },
   "libwebp": {"license": "BSD-3-Clause"},
   "libjxl": {
-   "license": "BSD-3-Clause",
-   "also_present": ["LicenseRef-public-domain", "Apache-2.0", "IJG", "libpng-2.0", "Zlib"],
-   "note": "libjxl is BSD-3-Clause; bundled third_party libraries (highway Apache-2.0/BSD-3-Clause, brotli MIT, skcms BSD-3-Clause, lcms MIT) and test data carry their own licences.",
-   "review": "confirm which third_party libraries are built in (prepare.py uses system lcms/png/jpeg?)"
+   "license": "BSD-3-Clause AND MIT AND (Apache-2.0 OR BSD-3-Clause)",
+   "package_only": [
+    "IJG",
+    "Zlib",
+    "libpng-2.0",
+    "Apache-2.0"
+   ],
+   "also_present": [
+    "LicenseRef-public-domain"
+   ],
+   "note": "Compiled (the package's libraries): jxl, jxl_threads and jxl_cms (BSD-3-Clause; jxl_cms.lib contains skcms, BSD-3-Clause), brotli (MIT) and highway (Apache-2.0 OR BSD-3-Clause). prepare.py disables plugins, tools, sjpeg, OpenEXR and viewers and selects skcms (-DJPEGXL_ENABLE_SKCMS=ON), so lcms, libpng, zlib, libjpeg-turbo and sjpeg are not compiled. Package only: their headers in the build tree (lcms MIT, libjpeg-turbo IJG/BSD-3-Clause/Zlib, libpng, zlib, sjpeg Apache-2.0, googletest BSD-3-Clause). libjxl's PATENTS grant applies.",
+   "evidence": [
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/libjxl/libjxl/blob/main/CHANGELOG.md",
+     "finding": "0.5 (2021-08-02): re-licensed under BSD 3-Clause; 0.6 (2021-10-04): the static library bundles skcms."
+    },
+    {
+     "kind": "provenance",
+     "scope": "source",
+     "url": "https://github.com/libjxl/libjxl/issues/512",
+     "finding": "2021: the GDK-Pixbuf loader derived from LGPL-2.0-or-later code; rewritten (PR #519) to keep libjxl BSD. Plugins are not built here (-DJPEGXL_ENABLE_PLUGINS=OFF)."
+    },
+    {
+     "kind": "build",
+     "scope": "binary",
+     "url": "https://github.com/libjxl/libjxl/tree/v0.13.0",
+     "finding": "Package contents: local/lib has jxl, jxl_cms, jxl_threads, brotli*, hwy; jxl_cms.lib members include skcms.cc; no lcms, png, zlib or jpeg library."
+    }
+   ]
   },
   "libvpx": {"license": "BSD-3-Clause", "note": "Plus the WebM additional IP rights grant (PATENTS)."},
   "liblcms2": {"license": "MIT"},
@@ -68,28 +133,122 @@
    "note": "patches/build_ffmpeg_win.sh configures FFmpeg without --enable-gpl, --enable-version3 and --enable-nonfree (checked at patches e344ba2), so the build is LGPL-2.1-or-later; the GPL texts cover optional parts that are not built. It enables patent-encumbered decoders (H.264, HEVC, AAC, AC-3): see LICENSES.md."
   },
   "libheif": {
-   "license": "LGPL-3.0-only",
-   "also_present": ["GPL-3.0"],
-   "note": "The library is LGPL-3.0 (which incorporates the GPL-3.0 text); the examples (GPL/MIT) are not built into the library.",
-   "review": "check the exact SPDX form (LGPL-3.0-only or -or-later) in libheif's headers"
+   "license": "LGPL-3.0-or-later",
+   "package_only": [
+    "MIT"
+   ],
+   "also_present": [
+    "GPL-3.0"
+   ],
+   "note": "The library is LGPL-3.0-or-later: its headers state version 3 'or (at your option) any later version'; COPYING carries the GPL-3.0 text the LGPL builds on. Package only: heif_cxx.h, the header-only C++ wrapper, MIT since 2025 (installed with the headers; it becomes part of a program only if the program includes it). The examples (MIT) and the Go bindings are not built.",
+   "evidence": [
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/strukturag/libheif/issues/778",
+     "finding": "farindk (2023-02-16): the main COPYING is LGPL (it contains the GPL text the LGPL modifies); examples/COPYING is MIT."
+    },
+    {
+     "kind": "explicit",
+     "scope": "package",
+     "url": "https://github.com/strukturag/libheif/issues/789",
+     "finding": "farindk (2025-02-27): the Go wrapper and the C++ header-only wrapper relicensed to MIT (commits ec95a75, b825a6c); the library stays LGPL."
+    },
+    {
+     "kind": "build",
+     "scope": "package",
+     "url": "https://github.com/strukturag/libheif/tree/v1.23.7",
+     "finding": "Package contents: local/include/libheif/heif_cxx.h carries the MIT licence; heif.h carries LGPL-3.0-or-later; -DWITH_EXAMPLES=OFF."
+    }
+   ]
   },
   "openal-soft": {"license": "LGPL-2.0-or-later"},
   "breakpad": {"license": "BSD-3-Clause"},
   "qt6_windows7": {
-   "license": "LGPL-3.0-only",
-   "license_from": {"url": "https://github.com/qt/qtbase.git", "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634", "path": "LICENSES/LGPL-3.0-only.txt", "reason": "patches to Qt are distributed under Qt's LGPL-3.0 (the qtbase revision built here)"},
-   "review": "B3(c): no licence file in desktop-app/qt6_windows7_patches. The files the patches add carry Qt's licence headers and one KDE BSD-3-Clause module (checked at b62c36f, including patch 0004 from the Krita fork); confirmation requested from desktop-app"
+   "license": "LGPL-3.0-only AND BSD-3-Clause",
+   "license_from": [
+    {
+     "url": "https://github.com/qt/qtbase.git",
+     "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
+     "path": "LICENSES/LGPL-3.0-only.txt",
+     "reason": "patches to Qt are distributed under Qt's LGPL-3.0 (the qtbase revision built here)"
+    },
+    {
+     "url": "https://github.com/qt/qtbase.git",
+     "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
+     "path": "LICENSES/BSD-3-Clause.txt",
+     "reason": "patch 0004 adds cmake/3rdparty/extra-cmake-modules/find-modules/FindEGL.cmake (KDE extra-cmake-modules, SPDX BSD-3-Clause, copyright Alex Merry and Martin Gräßlin, kept in the patch)"
+    }
+   ],
+   "review": "Imported patches (0001, 0004, 0006) are covered by their sources' terms (evidence); desktop-app's own patches (0002, 0003, 0005, 0007-0021) have no licence statement and rely on the same inference as desktop-app/patches. Needs a maintainer decision on those, and the upstream commits of 0001/0004/0006 recorded (requested from desktop-app).",
+   "note": "The patches modify qtbase and are compiled into qt_6.12.1; this package holds only the patch files. Files the patches add carry Qt's header (LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only; the LGPL-3.0-only option applies here) and one BSD-3-Clause KDE CMake module. Origins per the series README at b62c36f: 0001 from qr243vbi/qt6windows7, 0004 and 0006 from dimula73/qtbase for-krita/6.11.0, the rest desktop-app's own (author 23rd). The patches do not record the upstream commits they were taken from, and 0001 was re-merged onto qtbase 6.12.1 (tools/port_to_version.sh).",
+   "evidence": [
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/qr243vbi/qt6windows7",
+     "finding": "Source of 0001. README, License section: the repository shares Qt Community Edition terms (open-source GPL and LGPL); no LICENSE file; patched qtbase files up to Qt 6.10.0; forked from crystalidea/qt6windows7."
+    },
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/dimula73/qtbase/tree/for-krita/6.11.0",
+     "finding": "Source of 0004 and 0006: a qtbase fork carrying Qt's REUSE LICENSES directory (LGPL-3.0-only.txt, GPL-2.0-only.txt, GPL-3.0-only.txt, BSD-3-Clause.txt and others); ANGLE commits ff58aa4 and 7556675 (2026-04-23)."
+    },
+    {
+     "kind": "build",
+     "scope": "source",
+     "url": "https://github.com/desktop-app/qt6_windows7_patches/tree/b62c36f7ab27a325527fc7c0a3e0741628b19e24",
+     "finding": "Checked in the source archive: new files in 0001 and 0004 carry Qt's SPDX header (The Qt Company copyright); FindEGL.cmake in 0004 carries SPDX BSD-3-Clause; patch headers name no upstream commit."
+    }
+   ]
   },
   "tg_angle": {
    "license": "BSD-3-Clause",
-   "license_from": {"url": "https://chromium.googlesource.com/angle/angle", "commit": "9f3acb3d2b4ed5100e03cdfd2c64b6e9b1b28b7e", "path": "LICENSE", "reason": "desktop-app/tg_angle is a trimmed copy of ANGLE without its LICENSE; this is ANGLE's (BSD-3-Clause)"},
-   "review": "B3(c): ask desktop-app to restore ANGLE's LICENSE in tg_angle"
+   "license_from": {
+    "url": "https://chromium.googlesource.com/angle/angle",
+    "commit": "9f3acb3d2b4ed5100e03cdfd2c64b6e9b1b28b7e",
+    "path": "LICENSE",
+    "reason": "desktop-app/tg_angle is a trimmed copy of ANGLE without its LICENSE; this is ANGLE's (BSD-3-Clause)"
+   },
+   "review": "Unresolved for desktop-app's own changes in tg_angle: ask desktop-app to restore ANGLE's LICENSE and state the licence of their changes; do not clear without that or a maintainer decision.",
+   "note": "Two scopes: the code that comes from ANGLE is BSD-3-Clause under ANGLE's own LICENSE (an explicit upstream licence; its text is taken from ANGLE at 9f3acb3 because tg_angle drops it). What desktop-app changed or added (the trimming and the CMake build) has no licence statement, and no explicit redistribution permission was found for it."
   },
   "qt_6.12.1": {
    "license": "LGPL-3.0-only",
-   "also_present": ["BSD-3-Clause", "GFDL-1.3", "GPL-2.0", "GPL-3.0", "Apache-2.0", "BSD-2-Clause", "BSL-1.0", "CC0-1.0", "IJG", "LGPL-2.1", "LicenseRef-public-domain", "MPL-2.0", "Unicode-3.0", "Zlib", "libpng-2.0"],
-   "note": "Qt under its LGPL-3.0 option; the 3rd-party code built into qtbase/qtsvg/qtimageformats/qtshadertools keeps its own licences (Qt's LICENSES folders and qt_attribution.json). GPL and GFDL texts cover the GPL option and the documentation.",
-   "review": "derive the 3rd-party list from qt_attribution.json of the built modules"
+   "also_present": [
+    "BSD-3-Clause",
+    "GFDL-1.3",
+    "GPL-2.0",
+    "GPL-3.0",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "IJG",
+    "LGPL-2.1",
+    "LicenseRef-public-domain",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+    "libpng-2.0"
+   ],
+   "note": "Qt under its LGPL-3.0 option; GPL and GFDL texts cover the GPL option and the documentation. Third-party code: licenses/qt_6.12.1-components.json, generated by tools/qt_components.py from the qt_sbom fragments of this build (Qt's native SBOM generation, on by default; each module's qt_attribution.json). 52 components: 45 on Qt library or plugin targets, 5 Qt Test only, 2 build system only. Built in, among others: bundled FreeType (FTL option), HarfBuzz, libpng, PCRE2, SQLite (qsqlite plugin), libtiff (qtiff plugin), glslang and SPIRV-Cross (Qt ShaderTools); the package's Qt-6.12.1/lib has Qt6Bundled{Freetype,Harfbuzz,Libpng,Pcre2,Glslang_*,Spirv_Cross}.lib. The installed SBOM documents (Qt-6.12.1/sbom) are removed by upstream's prune_libraries.sh and are not in the package. Qt's LICENSES texts are in this stage's NOTICES.",
+   "review": "Classification done from build evidence (components file). Open: a maintainer decision on the licences of compiled components outside the allowlist: FTL (FreeType, chosen over GPL-2.0-only), MIT-open-group, Libpng, libtiff, blessing (SQLite), Imlib2, X11, HPND, HPND-sell-variant, AML-glslang, LicenseRef-MIT-Khronos-old, LicenseRef-ICC-License, LicenseRef-SHA1-Public-Domain, LicenseRef-Lcs-Telegraphics (Wintab), LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception.",
+   "evidence": [
+    {
+     "kind": "build",
+     "scope": "binary",
+     "url": "https://doc.qt.io/qt-6/sbom.html",
+     "finding": "Qt 6.8+ generates SPDX 2.3 SBOMs per module; qtbase's qt_internal_compute_sbom_default enables it for non-developer prefix builds, so this build generated them without -sbom."
+    },
+    {
+     "kind": "build",
+     "scope": "binary",
+     "url": "https://wiki.qt.io/SBOM",
+     "finding": "Third-party entries come from qt_attribution.json files; installed as $prefix/sbom/<module>-<version>.spdx (pruned here)."
+    }
+   ]
   },
   "tg_owt": {
    "license": "BSD-3-Clause",
@@ -102,8 +261,33 @@
   "tinyasr": {"license": "GPL-3.0-or-later"},
   "tinylid": {
    "license": "GPL-3.0-or-later",
-   "license_from": {"url": "https://github.com/dkaraush/tinylid.git", "commit": "64739ceb84a49d2b57bf2b017ac5a70cb6659a4f", "path": "LICENSE", "reason": "the pinned revision has no licence; the author added the GPL-3.0 LICENSE in 3aa39d3 (2026-12-07) and license = \"GPL-3.0-or-later\" in this commit"},
-   "review": "the licence was added after the pinned revision: confirm with the author or wait for upstream to bump the pin"
+   "license_from": {
+    "url": "https://github.com/dkaraush/tinylid.git",
+    "commit": "64739ceb84a49d2b57bf2b017ac5a70cb6659a4f",
+    "path": "LICENSE",
+    "reason": "the pinned revision has no licence; the author added the GPL-3.0 LICENSE in 3aa39d3 (2026-12-07) and license = \"GPL-3.0-or-later\" in this commit"
+   },
+   "review": "No permission covers the pinned revision dc720ee: the licence appeared in 3aa39d3 (2026-12-07) and nothing upstream says it applies to earlier revisions. Needs the author's confirmation, an upstream pin at or after 3aa39d3, or a maintainer decision.",
+   "evidence": [
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/dkaraush/tinylid/issues/2",
+     "finding": "Requests (2026-12-02 to 12-04) from GPL-3.0 projects for a licence allowing them to integrate and redistribute tinylid; the owner closed the issue as completed on 2026-12-07 without a comment."
+    },
+    {
+     "kind": "inferred",
+     "scope": "source",
+     "url": "https://github.com/dkaraush/tinylid/commit/3aa39d3",
+     "finding": "The GPL-3.0 LICENSE added on 2026-12-07, the day the issue was closed, answers those requests; Cargo.toml says GPL-3.0-or-later from 64739ce."
+    },
+    {
+     "kind": "explicit",
+     "scope": "source",
+     "url": "https://github.com/dkaraush/tinylid/issues/2",
+     "finding": "No comment says whether the licence applies to revisions before 3aa39d3; the question about dc720ee (issue #3) was closed as a duplicate of #2 without an answer."
+    }
+   ]
   },
   "tmath": {"license": "MIT"},
   "tmarkdown": {"license": "MIT", "also_present": ["BSD-2-Clause"], "note": "cmark-gfm (BSD-2-Clause) is a submodule that is not initialised."},
