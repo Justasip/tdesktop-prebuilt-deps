@@ -143,6 +143,16 @@ Findings so far:
   `license` field. Upstream added a GPL-3.0-or-later `LICENSE` later
   (`64739ce`, 2026-12-09). The policy declares GPL-3.0-or-later and the bundle
   carries that later licence text (`license_from`).
+- A scan of all 33 stages of tdesktop 0daf093773c0 passes the policy (bundles
+  total about 400 MiB; libjxl 111, qt 60, openh264 57, openssl3 43). The 270
+  vendored crates are permissive (MIT, Apache-2.0, BSD, Unicode-3.0, ISC,
+  Unlicense) or MPL-2.0 (uniffi, unicode-linebreak).
+- Open review items, which keep `finalize` blocked until a maintainer clears
+  them in the policy: tinylid's late licence; no licence statement in
+  desktop-app/patches, tg_angle (ANGLE's BSD-3-Clause text is taken from
+  ANGLE) and qt6_windows7_patches, whose patch 0004 brings an ANGLE backend
+  from Krita; and, as notes, which third_party code libavif, libjxl and Qt
+  build in.
 - The Windows runners check out with `core.autocrlf=true`, so the build hashed
   CRLF patch files; the patch check accepts either line ending.
 

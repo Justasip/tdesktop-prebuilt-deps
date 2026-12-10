@@ -398,6 +398,44 @@ def spdx_ids(expr):
     return ids
 
 
+def spdx_ok(expr, allow):
+    """Evaluates an SPDX expression: OR needs one allowed side, AND both;
+    an exception (WITH) only adds permissions. 'A/B' is the old OR."""
+    toks = re.findall(r'\(|\)|[^\s()]+', (expr or '').replace('/', ' OR '))
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+
+    def atom():
+        t = peek()
+        pos[0] += 1
+        if t == '(':
+            v = disj()
+            pos[0] += 1   # ')'
+        else:
+            v = t is not None and allowed(t, allow)
+        if peek() == 'WITH':
+            pos[0] += 2
+        return v
+
+    def conj():
+        v = atom()
+        while peek() == 'AND':
+            pos[0] += 1
+            v = atom() and v
+        return v
+
+    def disj():
+        v = conj()
+        while peek() == 'OR':
+            pos[0] += 1
+            v = conj() or v
+        return v
+
+    return bool(toks) and disj()
+
+
 def allowed(spdx, allow):
     base = re.sub(r'-(only|or-later)$', '', spdx.rstrip('+'))
     return spdx in allow or base in allow
@@ -470,6 +508,9 @@ def evaluate(stage, policy, src_root, subdirs, build_dir, extra_files=()):
         return rep, files
     rep['declared'] = entry['license']
     rep['note'] = entry.get('note', '')
+    # Open review items do not fail the bundle, but store.py finalize will not
+    # publish while any remains: a maintainer clears them in the policy.
+    rep['reviews'] = [entry['review']] if entry.get('review') else []
     bad = [i for i in spdx_ids(entry['license']) if not allowed(i, allow)]
     if bad:
         rep['errors'].append('declared licence not allowed: ' + ', '.join(bad))
@@ -480,9 +521,7 @@ def evaluate(stage, policy, src_root, subdirs, build_dir, extra_files=()):
     if extra:
         rep['warnings'].append('detected but not declared: ' + ', '.join(extra))
     for c in crate_licenses(os.path.join(build_dir, 'vendor')):
-        ids = spdx_ids(c['license'])
-        ok = bool(ids) and (any(allowed(i, allow) for i in ids) if ' OR ' in (c['license'] or '').replace('/', ' OR ')
-                            else all(allowed(i, allow) for i in ids))
+        ok = spdx_ok(c['license'], allow)
         c['ok'] = ok
         if not ok:
             rep['errors'].append('crate %s: licence %r not allowed' % (c['crate'], c['license']))
@@ -659,7 +698,8 @@ def cmd_bundle(a):
         print('%-18s %-4s %8.1f MiB  %s%s' % (n, status, rep['archive']['size'] / 1048576,
                                             rep.get('declared', '?'),
                                             ''.join('\n    error: ' + e for e in rep['errors']) +
-                                            ''.join('\n    warning: ' + w for w in rep['warnings'])))
+                                            ''.join('\n    warning: ' + w for w in rep['warnings']) +
+                                            ''.join('\n    review: ' + w for w in rep.get('reviews', []))))
         failed += bool(rep['errors'])
     if failed:
         die('%d stage(s) failed the licence check' % failed)

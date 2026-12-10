@@ -109,3 +109,4 @@ class SourcesTests(unittest.TestCase):
         self.assertEqual(len(self.gate([])), 1)
         self.assertEqual(len(self.gate([self.base + '-licenses.json'], {'errors': ['x']})), 1)
         self.assertEqual(self.gate([self.base + '-licenses.json'], {'errors': []}), [])
+        self.assertEqual(len(self.gate([self.base + '-licenses.json'], {'errors': [], 'reviews': ['ask']})), 1)

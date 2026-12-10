@@ -422,6 +422,8 @@ def licence_gate(live, manifest, work):
         rep = load_manifest(path)
         if rep.get('errors'):
             bad.append('%s: %s' % (st['name'], '; '.join(rep['errors'])))
+        if rep.get('reviews'):
+            bad.append('%s: open review: %s' % (st['name'], '; '.join(rep['reviews'])))
     return bad
 
 

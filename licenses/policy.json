@@ -1,0 +1,116 @@
+{
+ "_comment": "Licence policy for tools/sources.py (docs/PLAN.md B3, docs/PHASE2.md §3.2). 'license' is the SPDX expression of what the package contains as built; 'also_present' lists licences found in the sources that are not part of the built package (tests, docs, unused parts) or are covered by the declared one; 'license_files' names files holding the licence when there is no licence file at a root; 'license_from' takes the licence text from another revision or project; 'no_license_file' records why there is none. Entries marked 'review' need a maintainer's confirmation before the first public release.",
+ "allow": [
+  "MIT", "Apache-2.0", "BSD-1-Clause", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "BSL-1.0",
+  "IJG", "libpng-2.0", "Unicode-3.0", "Unlicense", "CC0-1.0", "OpenSSL", "MPL-2.0",
+  "LGPL-2.0", "LGPL-2.1", "LGPL-3.0", "GPL-2.0", "GPL-3.0",
+  "LicenseRef-public-domain", "LicenseRef-patches"
+ ],
+ "stages": {
+  "patches": {
+   "license": "LicenseRef-patches",
+   "no_license_file": "desktop-app/patches has no licence file. Each patch is a modification of the project it applies to and is distributed under that project's licence (Qt: LGPL-3.0-only; FFmpeg: LGPL-2.1-or-later; and so on); the build scripts are trivial.",
+   "review": "B3(c): ask desktop-app to add a licence statement."
+  },
+  "lzma": {
+   "license": "LicenseRef-public-domain",
+   "license_files": ["DOC/lzma-sdk.txt"],
+   "note": "LZMA SDK by Igor Pavlov, placed in the public domain (DOC/lzma-sdk.txt)."
+  },
+  "zlib": {"license": "Zlib"},
+  "mozjpeg": {
+   "license": "IJG AND BSD-3-Clause AND Zlib",
+   "also_present": ["IJG", "BSD-3-Clause"],
+   "note": "libjpeg-turbo/mozjpeg: IJG licence, Modified (3-clause) BSD, and zlib for the SIMD code (LICENSE.md)."
+  },
+  "openssl3": {"license": "Apache-2.0", "note": "OpenSSL 3.x is Apache-2.0. Its submodules are not initialised and not built."},
+  "opus": {"license": "BSD-3-Clause"},
+  "rnnoise": {"license": "BSD-3-Clause"},
+  "gas-preprocessor": {
+   "license": "GPL-2.0-or-later",
+   "license_files": ["gas-preprocessor.pl"],
+   "license_from": {"url": "https://github.com/FFmpeg/FFmpeg.git", "commit": "b591b1fc0f69af869a2462963b96ef8aeeb456b6", "path": "COPYING.GPLv2", "reason": "the script states 'GPLv2 or later' without the licence text; this is the GPLv2 text FFmpeg ships"},
+   "note": "A build tool (Perl script); nothing of it is linked into the libraries."
+  },
+  "dav1d": {"license": "BSD-2-Clause"},
+  "openh264": {
+   "license": "BSD-2-Clause",
+   "note": "Built from source: Cisco's H.264 patent licence covers only Cisco's own binaries (docs/LICENSES.md)."
+  },
+  "libavif": {
+   "license": "BSD-2-Clause",
+   "also_present": ["Apache-2.0", "BSD-3-Clause", "IJG"],
+   "note": "libavif is BSD-2-Clause; the other licences belong to third_party and test data not built here.",
+   "review": "confirm which third_party code ends up in the static library"
+  },
+  "libwebp": {"license": "BSD-3-Clause"},
+  "libjxl": {
+   "license": "BSD-3-Clause",
+   "also_present": ["LicenseRef-public-domain", "Apache-2.0", "IJG", "libpng-2.0", "Zlib"],
+   "note": "libjxl is BSD-3-Clause; bundled third_party libraries (highway Apache-2.0/BSD-3-Clause, brotli MIT, skcms BSD-3-Clause, lcms MIT) and test data carry their own licences.",
+   "review": "confirm which third_party libraries are built in (prepare.py uses system lcms/png/jpeg?)"
+  },
+  "libvpx": {"license": "BSD-3-Clause", "note": "Plus the WebM additional IP rights grant (PATENTS)."},
+  "liblcms2": {"license": "MIT"},
+  "nv-codec-headers": {
+   "license": "MIT",
+   "license_files": ["include/ffnvcodec/dynlink_loader.h"],
+   "note": "The MIT notice is in each header."
+  },
+  "regex": {
+   "license": "BSL-1.0",
+   "license_files": ["include/boost/regex.hpp"],
+   "license_from": {"url": "https://github.com/boostorg/boost.git", "commit": "afdfa32505af73e3d208144b3f623f0096cb62b6", "path": "LICENSE_1_0.txt", "reason": "the headers refer to the accompanying LICENSE_1_0.txt of the Boost distribution (tag boost-1.92.0)"}
+  },
+  "ffmpeg": {
+   "license": "LGPL-2.1-or-later",
+   "also_present": ["GPL-2.0", "GPL-3.0", "LGPL-3.0"],
+   "note": "Configured without --enable-gpl, --enable-version3 and --enable-nonfree, so the build is LGPL-2.1-or-later; the GPL texts cover optional parts that are not built."
+  },
+  "libheif": {
+   "license": "LGPL-3.0-only",
+   "also_present": ["GPL-3.0"],
+   "note": "The library is LGPL-3.0 (which incorporates the GPL-3.0 text); the examples (GPL/MIT) are not built into the library.",
+   "review": "check the exact SPDX form (LGPL-3.0-only or -or-later) in libheif's headers"
+  },
+  "openal-soft": {"license": "LGPL-2.0-or-later"},
+  "breakpad": {"license": "BSD-3-Clause"},
+  "qt6_windows7": {
+   "license": "LGPL-3.0-only",
+   "license_from": {"url": "https://github.com/qt/qtbase.git", "commit": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634", "path": "LICENSES/LGPL-3.0-only.txt", "reason": "patches to Qt are distributed under Qt's LGPL-3.0 (the qtbase revision built here)"},
+   "review": "B3(c): no licence file in desktop-app/qt6_windows7_patches; patch 0004 brings an ANGLE backend from Krita (GPL-2.0-or-later in Krita?), which must be checked"
+  },
+  "tg_angle": {
+   "license": "BSD-3-Clause",
+   "license_from": {"url": "https://chromium.googlesource.com/angle/angle", "commit": "9f3acb3d2b4ed5100e03cdfd2c64b6e9b1b28b7e", "path": "LICENSE", "reason": "desktop-app/tg_angle is a trimmed copy of ANGLE without its LICENSE; this is ANGLE's (BSD-3-Clause)"},
+   "review": "B3(c): ask desktop-app to restore ANGLE's LICENSE in tg_angle"
+  },
+  "qt_6.12.1": {
+   "license": "LGPL-3.0-only",
+   "also_present": ["BSD-3-Clause", "GFDL-1.3", "GPL-2.0", "GPL-3.0", "Apache-2.0", "BSD-2-Clause", "BSL-1.0", "CC0-1.0", "IJG", "LGPL-2.1", "LicenseRef-public-domain", "MPL-2.0", "Unicode-3.0", "Zlib", "libpng-2.0"],
+   "note": "Qt under its LGPL-3.0 option; the 3rd-party code built into qtbase/qtsvg/qtimageformats/qtshadertools keeps its own licences (Qt's LICENSES folders and qt_attribution.json). GPL and GFDL texts cover the GPL option and the documentation.",
+   "review": "derive the 3rd-party list from qt_attribution.json of the built modules"
+  },
+  "tg_owt": {
+   "license": "BSD-3-Clause",
+   "also_present": ["Apache-2.0", "BSD-2-Clause"],
+   "note": "WebRTC (BSD-3-Clause plus PATENTS) and its third_party code (abseil Apache-2.0, libyuv, libsrtp BSD)."
+  },
+  "tde2e": {"license": "BSL-1.0"},
+  "tlottie": {"license": "MIT"},
+  "wallet-engine": {"license": "MIT OR Apache-2.0"},
+  "tinyasr": {"license": "GPL-3.0-or-later"},
+  "tinylid": {
+   "license": "GPL-3.0-or-later",
+   "license_from": {"url": "https://github.com/dkaraush/tinylid.git", "commit": "64739ceb84a49d2b57bf2b017ac5a70cb6659a4f", "path": "LICENSE", "reason": "the pinned revision has no licence; the author added GPL-3.0-or-later (LICENSE and Cargo.toml) in this later commit"},
+   "review": "the licence was added after the pinned revision: confirm with the author or wait for upstream to bump the pin"
+  },
+  "tmath": {"license": "MIT"},
+  "tmarkdown": {"license": "MIT", "also_present": ["BSD-2-Clause"], "note": "cmark-gfm (BSD-2-Clause) is a submodule that is not initialised."},
+  "tdesktop_rust": {
+   "license": "GPL-3.0-or-later",
+   "license_from": {"url": "https://github.com/dkaraush/tinyasr.git", "commit": "e034289132667fa8e87dd8d474a4dc59d447b2dc", "path": "LICENSE", "reason": "the generated umbrella crate has no licence of its own; the library combines GPL-3.0-or-later code (tinyasr, tinylid) with permissive crates, so the combination is GPL-3.0-or-later"},
+   "note": "Each vendored crate's licence is listed in the report; their texts are in the notices."
+  }
+ }
+}

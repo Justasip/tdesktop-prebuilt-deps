@@ -100,5 +100,18 @@ class Policy(unittest.TestCase):
         self.assertTrue(any(e.startswith('gone:') for e in errs))
 
 
+
+class SpdxExpressions(unittest.TestCase):
+    def test_or_and_with(self):
+        allow = {'MIT', 'Apache-2.0'}
+        self.assertTrue(sources.spdx_ok('MIT OR GPL-2.0-only', allow))
+        self.assertFalse(sources.spdx_ok('(MIT OR Apache-2.0) AND Unicode-3.0', allow))
+        self.assertTrue(sources.spdx_ok('(MIT OR Apache-2.0) AND Unicode-3.0', allow | {'Unicode-3.0'}))
+        self.assertTrue(sources.spdx_ok('Apache-2.0 WITH LLVM-exception OR MIT', allow))
+        self.assertTrue(sources.spdx_ok('MIT/Apache-2.0', allow))
+        self.assertFalse(sources.spdx_ok('', allow))
+        self.assertFalse(sources.spdx_ok(None, allow))
+
+
 if __name__ == '__main__':
     unittest.main()
