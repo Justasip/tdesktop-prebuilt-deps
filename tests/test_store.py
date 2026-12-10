@@ -65,3 +65,47 @@ class PublishTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SourcesTests(unittest.TestCase):
+    def setUp(self):
+        self.st = next(s for s in helpers.fixture('manifest.json')['stages'] if s['name'] == 'zlib')
+        self.base = 'zlib-%s' % self.st['package_id'][:12]
+        self.dir = tempfile.TemporaryDirectory()
+        self.manifest = os.path.join(self.dir.name, 'manifest.json')
+        with open(self.manifest, 'w', encoding='utf-8') as f:
+            json.dump({'stages': [self.st]}, f)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def release(self, names):
+        return [{'tag_name': self.st['tag'], 'id': 7, 'draft': True,
+                 'assets': [{'name': n, 'id': i, 'state': 'uploaded'} for i, n in enumerate(names)]}]
+
+    def test_report_is_uploaded_last_and_old_assets_replaced(self):
+        out = os.path.join(self.dir.name, 'out')
+        os.makedirs(out)
+        for suffix in ('-src.tar.zst.part00', '-src.tar.zst.part01', '-NOTICES.txt', '-licenses.json'):
+            open(os.path.join(out, self.base + suffix), 'wb').close()
+        rels = self.release([self.base + '-NOTICES.txt'])
+        with mock.patch.object(S, 'list_releases', return_value=rels), \
+                mock.patch.object(S, 'request') as req, mock.patch.object(S, 'upload_asset') as up:
+            S.cmd_attach_sources(argparse.Namespace(manifest=self.manifest, dir=out))
+        names = [os.path.basename(c.args[1]) for c in up.call_args_list]
+        self.assertEqual(names[-1], self.base + '-licenses.json')
+        self.assertEqual(names[:2], [self.base + '-src.tar.zst.part00', self.base + '-src.tar.zst.part01'])
+        self.assertEqual([c.args[0] for c in req.call_args_list], ['DELETE'])
+
+    def gate(self, names, report=None):
+        def fake_download(asset_id, dest):
+            with open(dest, 'w', encoding='utf-8') as f:
+                json.dump(report or {}, f)
+        live = {r['tag_name']: r for r in self.release(names)}
+        with mock.patch.object(S, 'download_asset', side_effect=fake_download):
+            return S.licence_gate(live, {'stages': [self.st]}, self.dir.name)
+
+    def test_gate_needs_a_clean_report(self):
+        self.assertEqual(len(self.gate([])), 1)
+        self.assertEqual(len(self.gate([self.base + '-licenses.json'], {'errors': ['x']})), 1)
+        self.assertEqual(self.gate([self.base + '-licenses.json'], {'errors': []}), [])

@@ -1,0 +1,77 @@
+# Corresponding source and licence notices (docs/PLAN.md §3.8, B3) for every
+# stage of a profile that has none yet: tools/sources.py fetches each stage's
+# recorded revisions, writes <stage>-<id12>-src.tar.zst, -NOTICES.txt and
+# -licenses.json, and they are attached to the stage's store release. The
+# profile release gets THIRD_PARTY_NOTICES.txt. finalize refuses to publish a
+# profile until every stage has a licence report without errors.
+name: Sources
+
+on:
+  workflow_call:
+    inputs:
+      profile:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Profile release tag (win64/<profile>/<mode>/<sha12>)
+        required: true
+      force:
+        description: Rebuild the bundles of these stages even if attached ('all' for every stage)
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sources-${{ inputs.profile }}
+  cancel-in-progress: false
+
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write   # draft releases
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Profile manifest
+        run: |
+          python3 -I tools/store.py index --out store.json
+          python3 -I tools/store.py fetch-profile --store store.json --tag "$TAG" --out profile --manifest-only
+      - name: Licence policy covers every stage
+        run: python3 -I tools/sources.py check --manifest profile/manifest.json --policy licenses/policy.json
+      - name: Stages without sources
+        id: s
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          python3 -I tools/store.py licence-status --manifest profile/manifest.json --github-output "$GITHUB_OUTPUT"
+          if [ "$FORCE" = all ]; then
+            echo "missing=$(python3 -c "import json;print(' '.join(s['name'] for s in json.load(open('profile/manifest.json'))['stages']))")" >> "$GITHUB_OUTPUT"
+          elif [ -n "$FORCE" ]; then
+            echo "missing=$(echo "$(grep '^missing=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2-) $FORCE" | xargs -n1 | sort -u | xargs)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Bundle
+        if: steps.s.outputs.missing != ''
+        env:
+          STAGES: ${{ steps.s.outputs.missing }}
+        run: |
+          # shellcheck disable=SC2086
+          python3 tools/sources.py bundle --manifest profile/manifest.json --policy licenses/policy.json \
+            --work "$RUNNER_TEMP/src-work" --out out --stages $STAGES 2>&1 | tee bundle.log
+          { echo '### Source bundles'; echo; echo '```'; cat bundle.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Attach to the store releases
+        if: always() && steps.s.outputs.missing != ''
+        run: test -d out && python3 -I tools/store.py attach-sources --manifest profile/manifest.json --dir out
+      - name: THIRD_PARTY_NOTICES.txt for the profile
+        run: |
+          python3 -I tools/store.py fetch-licences --manifest profile/manifest.json --out notices
+          python3 -I tools/sources.py notices --manifest profile/manifest.json --dir notices --out THIRD_PARTY_NOTICES.txt
+          python3 -I tools/store.py attach --tag "$TAG" --files THIRD_PARTY_NOTICES.txt

@@ -82,7 +82,10 @@ def revisions(libs, stages):
             for line in subs.splitlines():
                 parts = line.strip().split()
                 if len(parts) >= 2:
-                    info['submodules'].append({'path': parts[1], 'commit': parts[0].lstrip('+-U')})
+                    # A leading '-' marks a submodule that is not initialised:
+                    # its sources were not used, so source bundles skip it.
+                    info['submodules'].append({'path': parts[1], 'commit': parts[0].lstrip('+-U'),
+                                               'initialized': not line.strip().startswith('-')})
         else:
             info['note'] = 'not a git checkout (downloaded archive or generated)'
         out[s] = info

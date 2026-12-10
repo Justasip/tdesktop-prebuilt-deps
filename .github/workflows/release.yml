@@ -433,10 +433,21 @@ jobs:
     with:
       profile: ${{ needs.publish.outputs.profile }}
 
-  finalize:
-    needs: [setup, publish, validate]
+  sources:
+    needs: [publish]
     if: >-
-      !cancelled() && needs.validate.result == 'success' && needs.setup.outputs.finalize == 'true'
+      !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.profile != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sources.yml
+    with:
+      profile: ${{ needs.publish.outputs.profile }}
+
+  finalize:
+    needs: [setup, publish, validate, sources]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' && needs.sources.result == 'success' &&
+      needs.setup.outputs.finalize == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
