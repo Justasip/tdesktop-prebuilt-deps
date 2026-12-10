@@ -139,7 +139,7 @@ jobs:
 
       - name: 'tdesktop build tree on D:'
         if: env.BUILD == 'true'
-        # The Debug build tree takes about 30 GB and left under 6 GB free on C:.
+        # With the Debug build tree on C:, under 6 GB of C: was left free.
         # Only Libraries and the tdesktop sources must be under C:\TBuild (their
         # paths are in the cache keys); out\ is a junction to D: when there is one.
         run: |
