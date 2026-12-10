@@ -209,10 +209,10 @@ The last three were found by an automated review of the Phase 1 pull request.
 
 ## 6. Open points
 
-- **Disk on C:** 5.8–5.9 GB left after a Debug build of tdesktop. If upstream
-  grows, validation can run out of space; options are more cleanup or moving
-  the tdesktop build tree (`out`) to D: (only `C:\TBuild\Libraries` and the
-  tdesktop sources must stay on C:).
+- **Disk on C:** 5.8–5.9 GB were left after a Debug build of tdesktop.
+  Validation now builds in `D:\tdesktop-out` through a junction at
+  `C:\TBuild\tdesktop\out` (only `C:\TBuild\Libraries` and the tdesktop
+  sources must stay on C:); the next validation run measures the gain.
 - Release build of tdesktop (weekly or on demand) and starting the binary.
 - Items 6–8 above. The licence policy (item 5) needs a human review of the
   stages listed in §3.2 before `finalize` is turned on.

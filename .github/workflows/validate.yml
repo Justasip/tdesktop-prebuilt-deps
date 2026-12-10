@@ -137,6 +137,17 @@ jobs:
       - name: prepare.py must skip every packaged stage
         run: tooling\ci\validate\Test-Prepare.ps1 -Manifest $env:LOGS\manifest.json -LogDir $env:LOGS
 
+      - name: 'tdesktop build tree on D:'
+        if: env.BUILD == 'true'
+        # The Debug build tree takes about 30 GB and left under 6 GB free on C:.
+        # Only Libraries and the tdesktop sources must be under C:\TBuild (their
+        # paths are in the cache keys); out\ is a junction to D: when there is one.
+        run: |
+          if (-not (Test-Path D:\)) { 'no D: drive, building on C:'; return }
+          New-Item -ItemType Directory -Force D:\tdesktop-out | Out-Null
+          New-Item -ItemType Junction -Path C:\TBuild\tdesktop\out -Target D:\tdesktop-out | Out-Null
+          Get-Item C:\TBuild\tdesktop\out | Format-List FullName, LinkType, Target
+
       - name: Configure tdesktop
         if: env.BUILD == 'true'
         shell: cmd
