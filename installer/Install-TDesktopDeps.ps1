@@ -19,12 +19,19 @@
     the repository that built the manifest. Draft releases (not yet published)
     need -Token (or GITHUB_TOKEN / GH_TOKEN) with push access to that repository.
 
+    -VerifyAttestation also checks, with the GitHub CLI (gh, logged in), that
+    manifest.json carries a build provenance attestation from the release
+    workflow of -Repository. The manifest pins the SHA-256 of every part, so
+    this covers every downloaded file.
+
 .EXAMPLE
     .\Install-TDesktopDeps.ps1
 .EXAMPLE
     .\Install-TDesktopDeps.ps1 -Profile win64/upstream/full/0daf093773c0 -WhatIf
 .EXAMPLE
     .\Install-TDesktopDeps.ps1 -ManifestPath .\pkgs\manifest.json -Offline .\pkgs
+.EXAMPLE
+    .\Install-TDesktopDeps.ps1 -VerifyAttestation
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -37,7 +44,8 @@ param(
     [string[]] $Stage,
     [string]   $Token,
     [switch]   $Force,          # replace stages installed with other keys; accept a different prepare.py
-    [switch]   $KeepDownloads
+    [switch]   $KeepDownloads,
+    [switch]   $VerifyAttestation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,6 +109,20 @@ if ($sumPath) {
     Info 'manifest checksum ok'
 } else {
     Warn 'no manifest.json.sha256 next to the manifest; its checksum was not verified.'
+}
+if ($VerifyAttestation) {
+    # Against -Repository, not the repository the manifest names: the manifest
+    # is not trusted until this passes.
+    $gh = Get-Command gh -ErrorAction SilentlyContinue
+    if (-not $gh) { Fail '-VerifyAttestation needs the GitHub CLI (gh) on PATH: https://cli.github.com' }
+    $oldGhToken = $env:GH_TOKEN
+    if ($Token -and -not $env:GH_TOKEN) { $env:GH_TOKEN = $Token }
+    try {
+        & $gh.Source attestation verify $mPath --repo $Repository --signer-workflow "$Repository/.github/workflows/release.yml"
+        $rc = $LASTEXITCODE
+    } finally { $env:GH_TOKEN = $oldGhToken }
+    if ($rc) { Fail "manifest.json has no valid attestation from $Repository (gh exit $rc; gh must be logged in: gh auth login)." }
+    Info 'manifest attestation ok'
 }
 $m = Get-Content -LiteralPath $mPath -Raw | ConvertFrom-Json
 if ($m.schema -ne 1 -or $m.target -ne 'win64') { Fail "unsupported manifest (schema $($m.schema), target $($m.target))." }

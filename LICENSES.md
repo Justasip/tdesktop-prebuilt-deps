@@ -32,7 +32,9 @@ Every package release `pkg/<stage>/<id12>` carries, next to the package:
 | `<stage>-<id12>-licenses.json` | The declared licence, the licences found per file and per crate, and the check result |
 
 Each profile release carries `THIRD_PARTY_NOTICES.txt`, the notices of all its
-packages in one file. The archives are made by `tools/sources.py`
+packages in one file, and `sbom.spdx.json`, an SPDX 2.3 bill of materials
+listing every package and vendored crate with its source revision and declared
+licence. The archives are made by `tools/sources.py`
 (docs/PHASE2.md §3.2); extract them with `tar --zstd -xf` (or `zstd -d` then
 `tar -xf`).
 

@@ -11,7 +11,7 @@ is in place.
 | 3 | Publishing a validated profile (`finalize`) | implemented, off by default (§3) |
 | 4 | `detect.yml` (cron every 6 h) | done (§3.1) |
 | 5 | Licences and source bundles (B3) | implemented, policy under review; gates the first public release (§3.2) |
-| 6 | Attestations and SBOM | open |
+| 6 | Attestations and SBOM | implemented (§3.3) |
 | 7 | `gc.yml` | open |
 | 8 | `INSTALL.md`, `BUILDING.md`, `SECURITY.md`, `LICENSES.md` | done |
 
@@ -46,8 +46,8 @@ that looks complete. `Libraries\win64\prebuilt-manifest.json` records what was
 installed. Options: `-WhatIf`, `-Stage`, `-Force`, `-KeepDownloads`, `-Token`
 (draft releases, which have no public download URL).
 
-Deviations from PLAN §3.9: attestation verification (`gh attestation verify`,
-`-RequireAttestation`) waits for item 6; the optional local keycalc run and
+Deviations from PLAN §3.9: attestation verification is `-VerifyAttestation`
+(the manifest only, §3.3); the optional local keycalc run and
 the "closest profiles" listing are not implemented (a mismatched `prepare.py`
 stops the install with the profile's tdesktop commit instead).
 
@@ -156,6 +156,38 @@ Findings so far:
 - The Windows runners check out with `core.autocrlf=true`, so the build hashed
   CRLF patch files; the patch check accepts either line ending.
 
+### 3.3 Attestations and SBOM
+
+Build provenance (`actions/attest-build-provenance`, SLSA provenance signed
+through Sigstore and stored by GitHub) for:
+
+| Subjects | Job |
+|---|---|
+| Every file of every package built in the run (archive parts, fragments) | `release.yml` publish, before the upload |
+| `manifest.json`, `manifest.json.sha256`, `Install-TDesktopDeps.ps1` | `release.yml` publish, before the profile release |
+| Source archives, notices and licence reports | `sources.yml`, before they are attached |
+
+`tools/sbom.py` writes `sbom.spdx.json` (SPDX 2.3 JSON) from the manifest and
+the stage licence reports: a root package for the profile (checksum = the
+manifest's SHA-256), one package per stage (version and `git+<url>@<commit>`
+from the recorded source revision, archive SHA-256, declared licence, package
+ID and cache key in the comment, a purl for GitHub sources), `DEPENDS_ON` for
+manifest inputs, and every vendored crate of `tdesktop_rust` (crates.io URL,
+`pkg:cargo` purl, licence). Its output is deterministic (creation time = the
+manifest's `generated`). `sources.yml` validates it with `spdx-tools` 0.8.5,
+attests it against `manifest.json` (`actions/attest-sbom`) and attaches it to
+the profile; `tests.yml` validates the fixture SBOM the same way. The real
+profile gives 33 stage packages, 270 crates and 343 relationships (254 KB).
+
+The installer's `-VerifyAttestation` runs `gh attestation verify` on the
+manifest against `-Repository` and its `release.yml`; the manifest pins every
+part by SHA-256, so per-part verification adds nothing and would fail for
+packages built before this item.
+
+The 33 packages of run 48476853497 predate attestations. Before the first
+public release, either rebuild them (`force=all`) so that every file has an
+attestation, or accept that only manifests and later packages have one.
+
 ## 4. Results
 
 Profile `win64/upstream/full/0daf093773c0` (tdesktop `0daf093773c0`,
@@ -215,5 +247,5 @@ The last three were found by an automated review of the Phase 1 pull request.
   sources must stay on C:). Validation run 48506401609 with this layout passed
   (Debug build 1:09:12) and left **29.3 GB free on C:** instead of 5.9 GB.
 - Release build of tdesktop (weekly or on demand) and starting the binary.
-- Items 6 and 7 above. The licence policy (item 5) needs a human review of the
+- Item 7 above; the first run with attestations (item 6). The licence policy (item 5) needs a human review of the
   stages listed in §3.2 before `finalize` is turned on.

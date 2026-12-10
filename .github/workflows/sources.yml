@@ -4,6 +4,8 @@
 # -licenses.json, and they are attached to the stage's store release. The
 # profile release gets THIRD_PARTY_NOTICES.txt. finalize refuses to publish a
 # profile until every stage has a licence report without errors.
+# The profile also gets sbom.spdx.json (SPDX 2.3, tools/sbom.py), attested
+# against manifest.json, and the source bundles get provenance attestations.
 name: Sources
 
 on:
@@ -33,7 +35,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     permissions:
-      contents: write   # draft releases
+      contents: write       # draft releases
+      id-token: write       # attestations (Sigstore)
+      attestations: write
     env:
       GITHUB_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.profile }}
@@ -67,6 +71,11 @@ jobs:
           python3 tools/sources.py bundle --manifest profile/manifest.json --policy licenses/policy.json \
             --work "$RUNNER_TEMP/src-work" --out out --stages $STAGES 2>&1 | tee bundle.log
           { echo '### Source bundles'; echo; echo '```'; cat bundle.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Attest the source bundles
+        if: steps.s.outputs.missing != '' && hashFiles('out/**') != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/*
       - name: Attach to the store releases
         if: always() && steps.s.outputs.missing != ''
         run: test -d out && python3 -I tools/store.py attach-sources --manifest profile/manifest.json --dir out
@@ -74,4 +83,16 @@ jobs:
         run: |
           python3 -I tools/store.py fetch-licences --manifest profile/manifest.json --out notices
           python3 -I tools/sources.py notices --manifest profile/manifest.json --dir notices --out THIRD_PARTY_NOTICES.txt
-          python3 -I tools/store.py attach --tag "$TAG" --files THIRD_PARTY_NOTICES.txt
+      - name: SBOM
+        run: |
+          set -euo pipefail
+          python3 -I tools/sbom.py --manifest profile/manifest.json --licences notices --tag "$TAG" --out sbom.spdx.json
+          python3 -m pip install --quiet --disable-pip-version-check 'spdx-tools==0.8.5'
+          pyspdxtools -i sbom.spdx.json
+      - name: Attest the SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: profile/manifest.json
+          sbom-path: sbom.spdx.json
+      - name: Attach to the profile release
+        run: python3 -I tools/store.py attach --tag "$TAG" --files THIRD_PARTY_NOTICES.txt sbom.spdx.json

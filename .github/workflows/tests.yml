@@ -24,6 +24,11 @@ jobs:
         run: |
           python3 -m pip install --quiet --disable-pip-version-check 'jsonschema==4.23.0'
           python3 -m unittest discover -s tests -v
+      - name: Fixture SBOM passes the SPDX validator
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check 'spdx-tools==0.8.5'
+          python3 tests/test_sbom.py --write "$RUNNER_TEMP/sbom-fixture.json"
+          pyspdxtools -i "$RUNNER_TEMP/sbom-fixture.json"
       - name: Workflow files are valid YAML
         run: |
           python3 -c "import glob, yaml; [yaml.safe_load(open(p)) for p in glob.glob('.github/workflows/*.yml')]; print('ok')"
