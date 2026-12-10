@@ -420,7 +420,11 @@ jobs:
 
   validate:
     needs: [setup, publish]
-    if: needs.publish.outputs.profile != '' && needs.setup.outputs.validate == 'true'
+    # !cancelled(): build jobs skipped because nothing needed building must not
+    # skip validation (a skipped ancestor otherwise skips its dependents).
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      needs.publish.outputs.profile != '' && needs.setup.outputs.validate == 'true'
     permissions:
       contents: write   # the fetch job reads draft releases
     uses: ./.github/workflows/validate.yml
@@ -429,7 +433,8 @@ jobs:
 
   finalize:
     needs: [setup, publish, validate]
-    if: needs.validate.result == 'success' && needs.setup.outputs.finalize == 'true'
+    if: >-
+      !cancelled() && needs.validate.result == 'success' && needs.setup.outputs.finalize == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
